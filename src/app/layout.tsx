@@ -8,7 +8,7 @@ const socialImage = {
   url: `${basePath}/og-image.png`,
   width: 1200,
   height: 630,
-  alt: "ZeroByteMode: serious image compression, private by design.",
+  alt: "ZeroByteMode: compress images on your device. Rust and C codecs in WebAssembly, 0 bytes uploaded.",
 };
 // `next dev` evaluates source maps with eval(); the static export needs only WebAssembly compilation.
 const devEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
@@ -61,7 +61,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f5f3ff",
+  themeColor: "#e7e4dc",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

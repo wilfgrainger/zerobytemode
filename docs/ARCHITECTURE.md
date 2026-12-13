@@ -39,7 +39,7 @@ GitHub Pages receives ordinary requests for the static HTML, JavaScript, CSS, im
 
 ## Interface
 
-The page uses Liquid Glass UI components (vendored unmodified in `src/components/liquid-glass/`) with UI SDK for their keyboard and ARIA behaviour. One shared WebGL2 context draws every glass surface from a local snapshot of the page's own DOM; it makes no network request. Without WebGL2, or with reduced motion, the controls keep a plain CSS look.
+The page uses Liquid Glass UI components (vendored unmodified in `src/components/liquid-glass/`) with UI SDK for their keyboard and ARIA behaviour. One shared WebGL2 context draws every glass surface from a local snapshot of the page's own DOM; it makes no network request. Without WebGL2, or with reduced motion, the controls keep a plain CSS look. The glass is limited to the keycaps (Choose images, Compress batch, Download ZIP), the quality preset selector and the batch transport bar, which floats over the queue thumbnails; queue rows are plain CSS. Readout digits use the bundled DSEG fonts (`src/app/fonts/`).
 
 ## Browser security controls
 

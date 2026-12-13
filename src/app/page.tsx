@@ -40,6 +40,9 @@ interface ImageItem {
   outputType?: string;
   engineUsed?: string;
   request?: CompressionRequest;
+  /** performance.now() when the worker took the file, and how long it took (readouts only). */
+  startedAt?: number;
+  elapsedMs?: number;
   status: FileStatus;
   error?: string;
 }
@@ -70,6 +73,7 @@ const ENGINE_OPTIONS: Array<{ value: CompressionEngine; label: string }> = [
   { value: "webp", label: "libwebp" },
   { value: "avif", label: "libavif" },
   { value: "browser", label: "Browser native" },
+  // TODO(rust-engine): add { value: "rust", label: "ZeroByte Rust engine" } when src/lib ships it.
 ];
 
 const FIXED_ENGINE_FORMAT: Partial<Record<CompressionEngine, OutputFormat>> = {
@@ -89,12 +93,12 @@ const QUALITY_PRESETS: Array<{ value: QualityPreset; label: string; quality: num
 
 const ACTION_RESET_MS = 2400;
 
-const STATUS_STYLE: Record<FileStatus, string> = {
-  staged: "bg-slate-900/[0.06] text-slate-700",
-  pending: "bg-sky-100 text-sky-900",
-  processing: "bg-violet-100 text-violet-900",
-  done: "bg-emerald-100 text-emerald-900",
-  error: "bg-rose-100 text-rose-900",
+const STATUS_LED: Record<FileStatus, string> = {
+  staged: "bg-[#9c9789]",
+  pending: "bg-[#9c9789]",
+  processing: "bg-signal led-busy",
+  done: "bg-[#2fbf71]",
+  error: "bg-[#e5484d]",
 };
 
 const formatBytes = (bytes: number) => {
@@ -126,15 +130,8 @@ function Icon({ children, className = "h-5 w-5" }: { children: ReactNode; classN
   );
 }
 
-const ShieldIcon = ({ className }: { className?: string }) => (
-  <Icon className={className}>
-    <path d="M12 3.25 19 6v5.2c0 4.15-2.62 7.95-7 9.55-4.38-1.6-7-5.4-7-9.55V6l7-2.75Z" />
-    <path d="m9 12 2 2 4-4" />
-  </Icon>
-);
-
 const CodeIcon = () => (
-  <Icon>
+  <Icon className="h-[18px] w-[18px]">
     <path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5M14 4l-4 16" />
   </Icon>
 );
@@ -166,17 +163,104 @@ const WarningIcon = () => (
   </Icon>
 );
 
-const PANEL =
-  "rounded-[28px] border border-white/80 bg-white/75 shadow-[0_24px_60px_-28px_rgba(46,16,101,0.35)] backdrop-blur-2xl backdrop-saturate-150";
-
 const SELECT =
-  "mt-2 min-h-12 w-full cursor-pointer appearance-none rounded-2xl border border-slate-900/10 bg-white/90 py-3 pl-4 pr-11 text-sm font-semibold text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(15,23,42,0.06)] transition hover:border-violet-400/60 disabled:cursor-not-allowed disabled:opacity-60";
+  "mt-1.5 min-h-11 w-full cursor-pointer appearance-none rounded-[4px] border border-ink/70 bg-[#f7f5ef] py-2 pl-3 pr-9 font-mono text-sm font-semibold text-ink shadow-[inset_0_-2px_0_rgba(20,20,18,0.12)] transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-55";
 
 const ChevronIcon = () => (
-  <Icon className="pointer-events-none absolute bottom-3.5 right-4 h-5 w-5 text-slate-600">
+  <Icon className="pointer-events-none absolute bottom-3 right-2.5 h-5 w-5 text-ink">
     <path d="m7 10 5 5 5-5" />
   </Icon>
 );
+
+// Seven-segment glyph geometry (10 × 18 cell) for the mark.
+const SEGMENTS: Record<string, [number, number, number, number]> = {
+  a: [1.6, 0, 6.8, 2.4],
+  b: [7.6, 1.6, 2.4, 6.6],
+  c: [7.6, 9.8, 2.4, 6.6],
+  d: [1.6, 15.6, 6.8, 2.4],
+  e: [0, 9.8, 2.4, 6.6],
+  f: [0, 1.6, 2.4, 6.6],
+  g: [1.6, 7.8, 6.8, 2.4],
+};
+
+const Glyph = ({ on, x }: { on: string; x: number }) => (
+  <g transform={`translate(${x} 7)`}>
+    {Object.entries(SEGMENTS).map(([key, [sx, sy, w, h]]) => (
+      <rect key={key} x={sx} y={sy} width={w} height={h} rx="1.1" fill="currentColor" opacity={on.includes(key) ? 1 : 0.12} />
+    ))}
+  </g>
+);
+
+/** The mark: "ZB" as two seven-segment digits, with an orange decimal point. */
+const Mark = () => (
+  <svg viewBox="0 0 32 32" className="h-9 w-9 shrink-0 rounded-[5px] bg-ink text-[#efede6]" aria-hidden="true">
+    <Glyph on="abged" x={4.5} />
+    <Glyph on="fedcg" x={16.5} />
+    <rect x="27.6" y="22.6" width="2.4" height="2.4" rx="1.2" fill="#ff5a1f" />
+  </svg>
+);
+
+/** A display readout: lit segments over the faint unlit ones, as on a real LCD. */
+function Readout({ label, value, unit, className = "text-[26px] sm:text-[28px]" }: { label: string; value: string; unit?: string; className?: string }) {
+  const ghost = value.replace(/[0-9-]/g, "8");
+  return (
+    <div className="min-w-0">
+      <p className="silk text-[#a9a597]">{label}</p>
+      <p className="mt-2 flex items-baseline gap-1.5">
+        <span className={`seg ${className}`}>
+          <span aria-hidden="true" className="seg-ghost">{ghost}</span>
+          <span className="seg-lit">{value}</span>
+        </span>
+        {unit && <span className="font-mono text-xs font-semibold text-[#a9a597]">{unit}</span>}
+      </p>
+    </div>
+  );
+}
+
+function PanelHead({ index, title, note }: { index: string; title: string; note?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-hairline pb-2.5">
+      <p className="silk text-ink">
+        <span className="mr-2 text-muted">{index}</span>
+        {title}
+      </p>
+      {note && <p className="silk text-muted">{note}</p>}
+    </div>
+  );
+}
+
+const splitBytes = (bytes: number) => {
+  const [value, unit] = formatBytes(bytes).split(" ");
+  return { value, unit };
+};
+
+const percentSaved = (input: number, output: number) =>
+  input > 0 ? Math.round((1 - output / input) * 100) : 0;
+
+const formatElapsed = (ms: number) =>
+  ms >= 10_000 ? { value: (ms / 1000).toFixed(1), unit: "S" } : { value: String(Math.round(ms)), unit: "MS" };
+
+// Which language each encoder is written in, for the per-file engine tag. OxiPNG is Rust;
+// MozJPEG, libwebp and libavif are C; all run as WebAssembly in the worker.
+// TODO(rust-engine): when src/lib exposes the first-party "rust" engine (ZeroByte Rust engine),
+// map its engineUsed ids here as "Rust".
+const engineLineage = (engineUsed?: string): "Rust" | "C" | "Browser" | null => {
+  if (!engineUsed || engineUsed === "original-retained") return null;
+  if (engineUsed === "oxipng") return "Rust";
+  if (["mozjpeg", "webp", "avif", "webp-fallback", "avif-fallback"].includes(engineUsed)) return "C";
+  return "Browser";
+};
+
+// The codec stack as printed on the engine module's spec plate. Every row is shipped today.
+// TODO(rust-engine): add the ZeroByte Rust engine rows here (lossy PNG quantiser + OxiPNG, and
+// rav1e AVIF if it lands) once the engine exists in src/lib, and only claim what it ships.
+const CODEC_PLATE: Array<{ lang: "Rust" | "C" | "JS"; codec: string; job: string; ids: string[] }> = [
+  { lang: "Rust", codec: "OxiPNG", job: "Lossless PNG", ids: ["oxipng"] },
+  { lang: "C", codec: "MozJPEG", job: "JPEG", ids: ["mozjpeg"] },
+  { lang: "C", codec: "libwebp", job: "WebP", ids: ["webp", "webp-fallback"] },
+  { lang: "C", codec: "libavif", job: "AVIF", ids: ["avif", "avif-fallback"] },
+  { lang: "JS", codec: "Browser", job: "Fallback", ids: ["browser", "browser-jpeg-fallback", "browser-png-fallback", "browser-webp-fallback", "browser-avif-fallback"] },
+];
 
 export default function Home() {
   const [items, setItems] = useState<ImageItem[]>([]);
@@ -256,6 +340,7 @@ export default function Home() {
                   outputSize: data.size,
                   outputType: data.blob?.type || item.file.type || "image/webp",
                   engineUsed: data.engineUsed,
+                  elapsedMs: item.startedAt === undefined ? undefined : performance.now() - item.startedAt,
                   status: "done",
                   error: undefined,
                 }
@@ -324,7 +409,9 @@ export default function Home() {
     setProcessing(true);
     setItems((current) =>
       current.map((item) =>
-        item.id === next.id ? { ...item, status: "processing", error: undefined } : item,
+        item.id === next.id
+          ? { ...item, status: "processing", error: undefined, startedAt: performance.now(), elapsedMs: undefined }
+          : item,
       ),
     );
 
@@ -448,16 +535,6 @@ export default function Home() {
   const savedBytes = completedOriginal - totalOutput;
   const progress = items.length ? completed.length / items.length : 0;
   const qualityPreset = QUALITY_PRESETS.find((preset) => preset.quality === quality)?.value ?? null;
-
-  const summary = [
-    { label: "Queued", value: String(items.length) },
-    { label: "Ready", value: String(completed.length) },
-    {
-      label: "Processed input",
-      value: completed.length ? formatBytes(completedOriginal) : "—",
-    },
-    { label: "Output", value: completed.length ? formatBytes(totalOutput) : "—" },
-  ];
 
   const addFiles = (files: File[]) => {
     const accepted: File[] = [];
@@ -639,192 +716,409 @@ export default function Home() {
   };
 
 
+  const queuedBytes = items.reduce((sum, item) => sum + item.file.size, 0);
+  const anyGrew = totalOutput > completedOriginal;
+  const elapsedTotal = completed.reduce((sum, item) => sum + (item.elapsedMs ?? 0), 0);
+  const zipIsPrimary = completed.length > 1 && !hasCompressible && !actionBusy;
+  const currentFormat = FORMAT_OPTIONS.find((option) => option.value === format);
+  const usedEngines = new Set(completed.map((item) => item.engineUsed ?? ""));
+  const failed = items.some((item) => item.status === "error");
+
+  const displayIn = items.length ? splitBytes(queuedBytes) : { value: "--.--", unit: "B" };
+  const displayOut = completed.length ? splitBytes(totalOutput) : { value: "--.--", unit: "B" };
+  const displaySaved = completed.length ? String(percentSaved(completedOriginal, totalOutput)) : "--";
+  const displayTime = completed.length ? formatElapsed(elapsedTotal) : { value: "----", unit: "MS" };
+  const machineState = workerStatus === "error"
+    ? "FAULT"
+    : processing || (actionBusy && hasCompressible)
+      ? "BUSY"
+      : !items.length
+        ? "READY"
+        : completed.length === items.length
+          ? "DONE"
+          : "LOADED";
+
   return (
-    <main className="relative min-h-screen overflow-x-clip text-slate-950">
-      <div className="relative z-10 mx-auto max-w-7xl px-4 pb-12 sm:px-8 lg:px-10">
-        <header className="flex min-h-20 items-center justify-between gap-4 pt-2">
-          <a
-            href="#compressor"
-            className="group flex min-h-11 min-w-0 items-center gap-3 rounded-2xl pr-2"
-          >
-            <span className="brand-mark grid h-11 w-11 shrink-0 place-items-center rounded-[14px] text-sm font-black tracking-[-0.06em] text-white shadow-lg shadow-violet-900/25 transition group-hover:-translate-y-0.5">
-              ZB
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-base font-black tracking-[-0.025em]">
-                ZeroByteMode
-              </span>
-              <span className="block truncate text-xs font-semibold text-slate-700">
-                Open source · local only
-              </span>
+    <main className={`min-h-screen overflow-x-clip ${items.length ? "pb-44 lg:pb-0" : ""}`}>
+      <div className="mx-auto max-w-[76rem] px-3 sm:px-6 lg:px-8">
+        <header className="flex h-16 items-center justify-between gap-3 border-b border-ink">
+          <a href="#compressor" className="flex min-h-11 min-w-0 items-center gap-3 rounded-[4px] pr-2">
+            <Mark />
+            <span className="min-w-0 leading-tight">
+              <span className="block text-[17px] font-bold tracking-[-0.02em]">ZeroByteMode</span>
+              <span className="silk block truncate text-muted">ZB-1 · Local image compressor</span>
             </span>
           </a>
-
-          <GlassButton asChild size="lg" icon={<CodeIcon />} iconPosition="start">
-            <a href="https://github.com/wilfgrainger/zerobytemode" target="_blank" rel="noreferrer">
-              <span className="hidden sm:inline">View source</span>
-              <span className="sr-only sm:hidden">View source</span>
-            </a>
-          </GlassButton>
+          <a
+            href="https://github.com/wilfgrainger/zerobytemode"
+            target="_blank"
+            rel="noreferrer"
+            className="silk inline-flex min-h-11 items-center gap-2 rounded-[4px] border border-ink/70 px-3 text-ink transition hover:bg-ink hover:text-chassis"
+          >
+            <CodeIcon />
+            <span className="hidden sm:inline">View source</span>
+            <span className="sr-only sm:hidden">View source</span>
+          </a>
         </header>
 
-        <section className="grid items-center gap-12 pb-12 pt-10 sm:pt-16 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:gap-12 lg:pb-16 lg:pt-20">
-          <div>
-            <p className="inline-flex min-h-9 items-center gap-2 rounded-full border border-white/80 bg-white/70 px-3.5 text-sm font-bold text-emerald-900 shadow-sm backdrop-blur-xl">
-              <ShieldIcon className="h-4 w-4 text-emerald-700" />
-              Images never leave your device
-            </p>
+        <div
+          id="compressor"
+          className="grid scroll-mt-2 gap-x-6 gap-y-3 pb-12 pt-4 sm:gap-y-5 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start lg:pt-8"
+        >
+          {/* Two columns on a wide screen; below that the wrappers dissolve and `order` sets the sequence. */}
+          <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+            {/* Intro and the main display. */}
+            <div className="order-1">
+              <h1 className="text-[1.75rem] font-bold leading-[1.1] tracking-[-0.035em] sm:text-[2.6rem]">
+                Compress images on your device.
+              </h1>
+              <p className="mt-2 max-w-3xl font-mono text-[13px] leading-5 text-muted sm:text-sm sm:leading-6">
+                JPEG, PNG, WebP, AVIF. Rust and C codecs compiled to WebAssembly. 0 bytes uploaded.
+              </p>
 
-            <h1 className="mt-7 max-w-4xl text-[2.7rem] font-black leading-[0.95] tracking-[-0.055em] sm:text-7xl lg:text-[4.6rem] xl:text-[5rem]">
-              Serious image compression.
-              <span className="hero-gradient mt-2 block pb-2">Private by design.</span>
-            </h1>
+              <div className="lcd mt-4 rounded-[6px] p-3.5 sm:mt-5 sm:p-5" role="group" aria-label="Batch readout">
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
+                  <p className="flex items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${machineState === "BUSY" ? "led-busy bg-signal" : machineState === "FAULT" ? "bg-[#e5484d]" : machineState === "DONE" ? "bg-[#2fbf71]" : "bg-signal"}`}
+                    />
+                    <span className="font-seg14 text-base font-bold tracking-[0.04em] text-signal">{machineState}</span>
+                  </p>
+                  <p className="silk text-right text-[#a9a597]">
+                    Local session<span className="hidden sm:inline"> · No upload path</span>
+                  </p>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+                  <Readout label="In" value={displayIn.value} unit={displayIn.unit} />
+                  <Readout label="Out" value={displayOut.value} unit={displayOut.unit} />
+                  <Readout label={anyGrew ? "Grew" : "Saved"} value={displaySaved.replace("-", "")} unit="%" />
+                  <Readout label="Time" value={displayTime.value} unit={displayTime.unit} />
+                </div>
+              </div>
+            </div>
 
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-700 sm:text-xl sm:leading-9">
-              Batch-compress JPEG, PNG, WebP and AVIF in your browser with open codecs,
-              honest results and full controls.
-            </p>
-
-            <p className="mt-5 text-xl font-black tracking-[-0.025em] text-slate-950 sm:text-2xl">
-              No account. No paywall.
-            </p>
-
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <GlassButton
-                asChild
-                size="lg"
-                material="tinted"
-                className="bg-slate-950 text-white"
-                icon={<UploadIcon className="h-5 w-5" />}
+            {/* Input */}
+            <section aria-labelledby="input-title" className="order-2">
+              <PanelHead index="01" title="Input" note="JPEG · PNG · WebP · AVIF" />
+              <div
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={(event) => {
+                  event.preventDefault();
+                  if (event.currentTarget === event.target) setDragging(false);
+                }}
+                onDrop={onDrop}
+                data-dragging={dragging || undefined}
+                className={`drop-zone crop mt-3 flex flex-col items-center justify-center px-5 text-center transition-colors sm:flex-row sm:justify-between sm:gap-6 sm:text-left ${
+                  items.length ? "min-h-28 py-4" : "min-h-44 py-6 sm:min-h-52"
+                }`}
               >
-                <a href="#compressor">Compress images</a>
-              </GlassButton>
-              <GlassButton asChild size="lg">
-                <a href="#how-it-works">See how it works</a>
-              </GlassButton>
-            </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={FILE_ACCEPT}
+                  multiple
+                  aria-label="Image files"
+                  tabIndex={-1}
+                  onChange={onFileInput}
+                  className="sr-only"
+                />
+                <div className="flex flex-col items-center gap-1 sm:flex-row sm:gap-4">
+                  <UploadIcon className="hidden h-8 w-8 shrink-0 text-ink sm:block" />
+                  <div>
+                    <h2 id="input-title" className="text-[17px] font-bold tracking-[-0.01em]">
+                      {dragging ? "Release to add" : (
+                        <>
+                          <span className="sm:hidden">{items.length ? "Add more images" : "Pick images to compress"}</span>
+                          <span className="hidden sm:inline">{items.length ? "Drop more images here" : "Drop images here"}</span>
+                        </>
+                      )}
+                    </h2>
+                    <p className="mt-0.5 font-mono text-[13px] text-muted">Any number of files. Read locally.</p>
+                  </div>
+                </div>
+                <div className="keybed mt-4 shrink-0 pb-3 sm:mt-0">
+                  <GlassButton
+                    size="lg"
+                    tint={0.82}
+                    className="key-signal rounded-[6px] px-7 font-mono text-[15px] font-bold"
+                    style={{ "--glass-tint": "#ff5a1f" } as CSSProperties}
+                    onClick={() => fileInputRef.current?.click()}
+                    icon={<UploadIcon className="h-[18px] w-[18px]" />}
+                    iconPosition="start"
+                  >
+                    Choose images
+                  </GlassButton>
+                </div>
+              </div>
+              {notice && (
+                <div
+                  className="mt-3 flex flex-col gap-3 rounded-[4px] border border-ink bg-[#fff4d6] px-4 py-3 text-sm leading-6 text-ink sm:flex-row sm:items-center sm:justify-between"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <p>{notice}</p>
+                  {workerStatus === "error" && (
+                    <button
+                      type="button"
+                      onClick={retryWorker}
+                      className="min-h-11 shrink-0 rounded-[4px] bg-ink px-4 font-mono text-sm font-bold text-chassis"
+                    >
+                      Retry worker
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
 
-            <p className="mt-5 text-sm leading-6 text-slate-700">
-              Nothing to install. Your queue disappears when this tab closes.
-            </p>
-          </div>
-
-          <div className="relative mx-auto w-full max-w-md lg:mr-0">
-            <div aria-hidden="true" className="absolute inset-0 -z-0">
-              <span className="orb orb-violet absolute -left-8 -top-10 h-44 w-44 rounded-full sm:h-52 sm:w-52" />
-              <span className="orb orb-cyan absolute -right-6 top-1/3 h-36 w-36 rounded-full sm:h-44 sm:w-44" />
-              <span className="orb orb-pink absolute -bottom-10 left-1/4 h-40 w-40 rounded-full" />
-            </div>
-            <GlassCard className="relative p-5 sm:p-7" role="group" aria-label="Local session">
-              <div className="flex items-center justify-between gap-3">
-                <p className="flex items-center gap-2 text-sm font-bold">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.18)]" />
-                  Local session
+            {/* Output queue */}
+            <section className="order-4 min-w-0" aria-labelledby="queue-title">
+              <PanelHead
+                index="03"
+                title="Output"
+                note={items.length ? `${completed.length}/${items.length}` : undefined}
+              />
+              {!items.length && (
+                <p className="py-5 font-mono text-[13px] leading-5 text-muted">
+                  Queue empty. Each file gets its own before and after readout here.
                 </p>
-                <span className="font-mono text-xs font-semibold uppercase tracking-[0.12em] opacity-75">
-                  No upload path
-                </span>
-              </div>
+              )}
 
-              <p className="mt-6 text-xs font-black uppercase tracking-[0.18em] text-violet-800">
-                The whole journey
-              </p>
-              <ol className="mt-4 grid gap-3">
-                {[
-                  ["01", "Choose", "Read from your device"],
-                  ["02", "Compress", "Process inside a Web Worker"],
-                  ["03", "Download", "Save the result or a ZIP"],
-                ].map(([number, title, detail]) => (
-                  <li
-                    key={number}
-                    className="grid grid-cols-[2.75rem_1fr] items-center gap-3 rounded-2xl border border-slate-900/[0.07] bg-white/55 p-3"
-                  >
-                    <span className="grid h-11 w-11 place-items-center rounded-xl bg-slate-950 font-mono text-xs font-bold text-white">
-                      {number}
-                    </span>
-                    <span>
-                      <span className="block text-sm font-black">{title}</span>
-                      <span className="block text-sm leading-5 opacity-80">{detail}</span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-
-              <div className="mt-5 flex flex-wrap gap-2">
-                {["MozJPEG", "OxiPNG", "libwebp", "libavif"].map((codec) => (
-                  <span
-                    key={codec}
-                    className="rounded-full border border-slate-900/10 bg-white/70 px-3 py-1.5 font-mono text-xs font-semibold"
-                  >
-                    {codec}
+              {items.length > 0 && (
+                <>
+                  <div className="flex items-center justify-between gap-4 pb-1 pt-3">
+                    <h2 id="queue-title" className="text-[17px] font-bold tracking-[-0.01em]">
+                      Batch queue
+                    </h2>
+                    <p className="font-mono text-[13px] text-muted" aria-live="polite">
+                      {completed.length} of {items.length} complete
+                    </p>
+                  </div>
+                  <span aria-hidden="true" className="block h-1 w-full overflow-hidden bg-ink/10">
+                    <span
+                      className="block h-full bg-signal transition-[width] duration-500"
+                      style={{ width: `${progress * 100}%` }}
+                    />
                   </span>
-                ))}
-              </div>
-            </GlassCard>
+                  {anyGrew && (
+                    <p className="mt-3 flex gap-2 text-sm leading-5 text-ink">
+                      <WarningIcon />
+                      Some outputs grew. Keep those originals, or try another format or a lower quality.
+                    </p>
+                  )}
+
+                  <ul className="divide-y divide-hairline border-b border-hairline">
+                    {items.map((item) => {
+                      const hasOutput = typeof item.outputSize === "number";
+                      const grew = hasOutput && (item.outputSize as number) > item.file.size;
+                      const saved = hasOutput ? percentSaved(item.file.size, item.outputSize as number) : null;
+                      const encoder = engineLabel(item.engineUsed);
+                      const lineage = engineLineage(item.engineUsed);
+
+                      return (
+                        <li
+                          key={item.id}
+                          className="queue-row grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] sm:gap-x-4"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedId(item.id)}
+                            className="relative h-14 w-14 overflow-hidden rounded-[4px] bg-ink/10 ring-1 ring-ink/20 transition hover:ring-2 hover:ring-ink sm:h-[4.5rem] sm:w-[4.5rem]"
+                            aria-label={`Preview ${item.file.name}`}
+                          >
+                            <Image
+                              src={item.outputUrl || item.originalUrl}
+                              alt=""
+                              fill
+                              unoptimized
+                              className="object-cover"
+                            />
+                          </button>
+
+                          <div className="min-w-0">
+                            <p className="truncate font-mono text-sm font-semibold">{item.file.name}</p>
+                            <p className="mt-0.5 font-mono text-[13px] tabular-nums text-muted">
+                              {formatBytes(item.file.size)}
+                              {hasOutput ? ` → ${formatBytes(item.outputSize as number)}` : ""}
+                            </p>
+                            <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs">
+                              <span className="inline-flex items-center gap-1.5">
+                                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${STATUS_LED[item.status]}`} />
+                                <span className="font-semibold">{item.status}</span>
+                              </span>
+                              {encoder && (
+                                <span
+                                  className={`truncate rounded-[3px] px-1.5 py-px font-semibold ${
+                                    lineage === "Rust" ? "bg-ink text-signal" : "border border-ink/30 text-ink"
+                                  }`}
+                                >
+                                  {lineage ? `${lineage} · ` : ""}{encoder}
+                                </span>
+                              )}
+                              {item.elapsedMs !== undefined && item.status === "done" && (
+                                <span className="tabular-nums text-muted">{Math.round(item.elapsedMs)} ms</span>
+                              )}
+                            </p>
+                          </div>
+
+                          <div className={`lcd min-w-[4.75rem] rounded-[4px] px-2 py-1.5 text-right ${hasOutput ? "" : "hidden sm:block"}`}>
+                            <span className="seg text-lg">
+                              <span aria-hidden="true" className="seg-ghost">{saved === null ? "88" : String(Math.abs(saved)).replace(/\d/g, "8")}</span>
+                              <span className="seg-lit">{saved === null ? "--" : String(Math.abs(saved))}</span>
+                            </span>
+                            <span className="ml-1 font-mono text-xs font-semibold text-[#a9a597]">
+                              {saved === null ? "%" : grew ? "% UP" : "% OFF"}
+                            </span>
+                          </div>
+
+                          {!hasOutput && (
+                            <button
+                              type="button"
+                              onClick={() => removeItem(item.id)}
+                              disabled={item.status === "processing"}
+                              className="grid h-11 w-11 place-items-center rounded-[4px] text-muted transition hover:bg-ink/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 sm:hidden"
+                              aria-label={`Remove ${item.file.name}`}
+                            >
+                              <CloseIcon />
+                            </button>
+                          )}
+
+                          <div
+                            className={`col-span-3 col-start-1 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto sm:flex ${hasOutput ? "flex" : "hidden"}`}
+                          >
+                            {item.status === "done" && (
+                              <button
+                                type="button"
+                                onClick={() => downloadItem(item)}
+                                className="inline-flex min-h-11 items-center gap-2 rounded-[4px] border border-ink bg-[#f7f5ef] px-3.5 font-mono text-[13px] font-bold shadow-[inset_0_-2px_0_rgba(20,20,18,0.15)] transition hover:bg-ink hover:text-chassis"
+                              >
+                                <DownloadIcon />
+                                Download
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeItem(item.id)}
+                              disabled={item.status === "processing"}
+                              className="grid h-11 w-11 place-items-center rounded-[4px] text-muted transition hover:bg-ink/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                              aria-label={`Remove ${item.file.name}`}
+                            >
+                              <CloseIcon />
+                            </button>
+                          </div>
+
+                          {grew && (
+                            <p className="col-span-3 col-start-1 flex gap-1.5 text-[13px] leading-5 sm:col-span-2 sm:col-start-2">
+                              <WarningIcon />
+                              <span>Larger than the original. Keep the original, or try another format or a lower quality.</span>
+                            </p>
+                          )}
+                          {item.error && (
+                            <p className="col-span-3 col-start-1 break-words text-[13px] font-semibold text-[#b4232a] [overflow-wrap:anywhere] sm:col-span-2 sm:col-start-2">
+                              {item.error}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <GlassCard
+                    tint={0.8}
+                    style={{ "--glass-tint": "#141412" } as CSSProperties}
+                    className="batch-bar fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-40 rounded-[10px] p-2 pl-3.5 lg:sticky lg:inset-x-auto lg:bottom-4 lg:mt-4"
+                    role="group"
+                    aria-label="Batch transport"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 lg:flex-nowrap">
+                      <p className="flex min-w-0 flex-1 items-center gap-2 font-mono text-[13px] font-semibold tabular-nums">
+                        <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${processing ? "led-busy bg-signal" : failed ? "bg-[#e5484d]" : completed.length === items.length ? "bg-[#2fbf71]" : "bg-signal"}`} />
+                        {processing
+                          ? `RUN ${Math.min(completed.length + 1, items.length)}/${items.length}`
+                          : completed.length && !hasCompressible
+                            ? `${completed.length} READY · ${savedBytes > 0 ? `−${formatBytes(savedBytes)}` : formatBytes(totalOutput)}`
+                            : `${items.length} FILE${items.length === 1 ? "" : "S"} · ${formatBytes(queuedBytes)}`}
+                      </p>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={clearAll}
+                          className="min-h-11 rounded-[6px] px-3 font-mono text-[13px] font-bold transition hover:bg-white/10"
+                        >
+                          Clear
+                        </button>
+                        {processing && (
+                          <button
+                            type="button"
+                            onClick={cancelCompression}
+                            className="min-h-11 rounded-[6px] px-3 font-mono text-[13px] font-bold text-[#ff9b8f] transition hover:bg-white/10"
+                          >
+                            Cancel batch
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex w-full items-center justify-end gap-1.5 empty:hidden lg:w-auto">
+                        {completed.length > 1 && (
+                          <GlassButton
+                            size="lg"
+                            material="tinted"
+                            onClick={downloadAll}
+                            icon={<DownloadIcon />}
+                            iconPosition="start"
+                            className={`rounded-[6px] px-4 font-mono text-sm font-bold ${zipIsPrimary ? "bg-signal text-ink" : "bg-[#46443d] text-chassis"}`}
+                          >
+                            Download ZIP
+                          </GlassButton>
+                        )}
+                        {(actionBusy || hasCompressible) && (
+                          <GlassActionButton
+                            size="lg"
+                            material="tinted"
+                            className="rounded-[6px] bg-signal font-mono text-sm font-bold text-ink"
+                            pendingLabel="Compressing"
+                            successLabel="Done"
+                            errorLabel="Worker not ready"
+                            resetAfter={ACTION_RESET_MS}
+                            resetKey={actionResetKey}
+                            disabled={!actionBusy && workerStatus !== "ready"}
+                            onAction={runBatch}
+                          >
+                            Compress batch
+                          </GlassActionButton>
+                        )}
+                      </div>
+                    </div>
+                  </GlassCard>
+                </>
+              )}
+            </section>
           </div>
-        </section>
 
-        <dl className={`${PANEL} grid grid-cols-2 overflow-hidden sm:grid-cols-4`}>
-          {[
-            ["Uploads", "None"],
-            ["Accounts", "None"],
-            ["Paid tier", "None"],
-            ["Licence", "Open source"],
-          ].map(([term, detail], index) => (
-            <div
-              key={term}
-              className={`p-4 sm:p-5 ${index % 2 === 0 ? "border-r border-slate-900/[0.08]" : ""} ${index < 2 ? "border-b border-slate-900/[0.08] sm:border-b-0" : ""} ${index > 0 ? "sm:border-l sm:border-slate-900/[0.08]" : ""}`}
-            >
-              <dt className="text-xs font-bold uppercase tracking-[0.14em] text-slate-700">
-                {term}
-              </dt>
-              <dd className="mt-1 text-lg font-black tracking-[-0.025em]">{detail}</dd>
-            </div>
-          ))}
-        </dl>
+          <div className="contents lg:flex lg:flex-col lg:gap-5">
+            {/* Controls */}
+            <section className="order-3" aria-labelledby="settings-title">
+              <div className="rounded-[6px] border border-ink/25 bg-panel p-4 shadow-[0_1px_0_#fff_inset,0_1px_2px_rgba(20,20,18,0.08)]">
+                <h2 id="settings-title" className="sr-only">Compression settings</h2>
+                <PanelHead index="02" title="Controls" note={processing ? "Locked" : undefined} />
 
-        <section id="compressor" className="mt-16 scroll-mt-6 sm:mt-24" aria-labelledby="compressor-title">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-violet-800">
-                Local compressor
-              </p>
-              <h2 id="compressor-title" className="mt-2 text-3xl font-black tracking-[-0.045em] sm:text-4xl">
-                Turn large images into useful files
-              </h2>
-            </div>
-            <span className="inline-flex min-h-9 w-fit items-center gap-2 rounded-full bg-slate-950 px-4 text-xs font-black uppercase tracking-[0.14em] text-white shadow-lg shadow-slate-950/20">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-              All unlocked
-            </span>
-          </div>
-
-          <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-5">
-            <aside className={`${PANEL} p-5 sm:p-6 lg:sticky lg:top-6 lg:self-start`} aria-labelledby="settings-title">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-violet-800">Output</p>
-              <h3 id="settings-title" className="mt-2 text-2xl font-black tracking-[-0.035em]">
-                Compression settings
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-700">
-                Choose the balance you need, or leave Auto-pilot to decide.
-              </p>
-
-              <div className="mt-6 rounded-[22px] border border-slate-900/[0.07] bg-white/70 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <label htmlFor="quality" className="text-sm font-black">
+                <div className="mt-4 flex items-center justify-between gap-3">
+                  <label htmlFor="quality" className="silk text-ink">
                     Quality
                   </label>
-                  <output
-                    htmlFor="quality"
-                    className="rounded-lg bg-violet-100 px-2.5 py-1 font-mono text-sm font-bold text-violet-900"
-                  >
-                    {quality}%
+                  <output htmlFor="quality" className="lcd rounded-[4px] px-2.5 py-1.5">
+                    <span className="seg text-lg">
+                      <span aria-hidden="true" className="seg-ghost">888</span>
+                      <span className="seg-lit">{String(quality).padStart(3, "!")}</span>
+                    </span>
                   </output>
                 </div>
                 <GlassTabs
                   aria-label="Quality preset"
                   size="lg"
-                  className="mt-4 flex w-full [&>[role=radio]]:h-11 [&>[role=radio]]:flex-1 [&>[role=radio][aria-checked=false]]:text-neutral-700"
+                  className="mt-3 flex w-full !rounded-[6px] bg-ink/[0.08] font-mono [&>[role=radio]]:h-11 [&>[role=radio]]:flex-1 [&>[role=radio]]:!rounded-[4px] [&>[role=radio][aria-checked=false]]:text-muted"
                   value={qualityPreset}
                   onValueChange={(next) => {
                     if (processing) return;
@@ -842,402 +1136,167 @@ export default function Home() {
                   disabled={processing}
                   aria-describedby="quality-hint"
                   onChange={(event) => setQuality(Number(event.target.value))}
-                  className="zbm-range mt-3"
+                  className="zbm-range mt-2"
                   style={{ "--fill": `${((quality - 20) / 80) * 100}%` } as CSSProperties}
                 />
-                <p id="quality-hint" className="mt-1 text-sm leading-5 text-slate-700">
-                  Lower values create smaller files. PNG optimisation stays lossless.
-                </p>
-              </div>
-
-              <div className="relative mt-4">
-                <label htmlFor="format" className="block text-sm font-black">
-                  Format
-                </label>
-                <select
-                  id="format"
-                  value={format}
-                  disabled={processing}
-                  onChange={(event) => onFormatChange(event.target.value as OutputFormat)}
-                  className={SELECT}
-                >
-                  {FORMAT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label} — {option.hint}
-                    </option>
+                <div aria-hidden="true" className="flex justify-between px-0.5 font-mono text-xs text-muted">
+                  {[20, 40, 60, 80, 100].map((tick) => (
+                    <span key={tick}>{tick}</span>
                   ))}
-                </select>
-                <ChevronIcon />
-              </div>
-
-              <div className="relative mt-4">
-                <label htmlFor="engine" className="block text-sm font-black">
-                  Engine
-                </label>
-                <select
-                  id="engine"
-                  value={engine}
-                  disabled={processing}
-                  onChange={(event) => onEngineChange(event.target.value as CompressionEngine)}
-                  className={SELECT}
-                >
-                  {ENGINE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronIcon />
-              </div>
-
-              <p className="mt-3 text-sm leading-5 text-slate-700">
-                Settings are captured when a batch starts, so every file in that batch is consistent.
-              </p>
-
-              <div className="mt-5 flex gap-3 rounded-[22px] border border-emerald-700/15 bg-emerald-50/90 p-4 text-sm leading-6 text-emerald-950">
-                <ShieldIcon className="mt-1 h-4 w-4 shrink-0 text-emerald-700" />
-                <p>
-                  Processing happens on this device. There is no image-upload endpoint, login
-                  system or analytics tracker.
-                </p>
-              </div>
-            </aside>
-
-            <div className={`${PANEL} min-w-0 p-4 sm:p-6`}>
-              <div
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={(event) => {
-                  event.preventDefault();
-                  if (event.currentTarget === event.target) setDragging(false);
-                }}
-                onDrop={onDrop}
-                data-dragging={dragging || undefined}
-                className={`drop-zone group relative flex flex-col items-center justify-center overflow-hidden rounded-[24px] border-2 border-dashed px-5 text-center transition ${
-                  items.length ? "min-h-56 py-8" : "min-h-80 py-12"
-                } ${
-                  dragging
-                    ? "border-violet-500 bg-violet-50/90"
-                    : "border-violet-300/80 bg-white/55 hover:border-violet-400"
-                }`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={FILE_ACCEPT}
-                  multiple
-                  aria-label="Image files"
-                  tabIndex={-1}
-                  onChange={onFileInput}
-                  className="sr-only"
-                />
-                <span className="drop-icon grid h-16 w-16 place-items-center rounded-[20px] text-white shadow-xl shadow-violet-700/30 transition group-hover:-translate-y-1">
-                  <UploadIcon className="h-7 w-7" />
-                </span>
-                <h2 className="mt-5 text-2xl font-black tracking-[-0.035em] sm:text-3xl">
-                  {dragging ? "Release to add" : "Drop images here"}
-                </h2>
-                <p className="mt-2 max-w-md text-sm leading-6 text-slate-700 sm:text-base">
-                  One image or a full batch. Files stay in this tab and are processed one at a time.
-                </p>
-                <GlassButton
-                  size="lg"
-                  material="tinted"
-                  className="mt-6 bg-violet-700 text-white"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  Choose images
-                </GlassButton>
-                <p className="mt-4 text-xs font-bold uppercase tracking-[0.16em] text-slate-700">
-                  JPEG · PNG · WebP · AVIF
-                </p>
-              </div>
-
-              {notice && (
-                <div
-                  className="mt-4 flex flex-col gap-3 rounded-2xl border border-amber-700/20 bg-amber-50/95 px-4 py-3 text-sm leading-6 text-amber-950 sm:flex-row sm:items-center sm:justify-between"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <p>{notice}</p>
-                  {workerStatus === "error" && (
-                    <button
-                      type="button"
-                      onClick={retryWorker}
-                      className="min-h-11 shrink-0 rounded-xl bg-amber-950 px-4 text-sm font-black text-white"
-                    >
-                      Retry worker
-                    </button>
-                  )}
                 </div>
-              )}
+                <p id="quality-hint" className="mt-2 text-[13px] leading-5 text-muted">
+                  Lower is smaller. PNG optimisation stays lossless.
+                </p>
 
-              {items.length > 0 && (
-                <div className="mt-6">
-                  <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-                    <div className="min-w-0">
-                      <h3 className="text-xl font-black tracking-[-0.025em]">Batch queue</h3>
-                      <p className="text-sm font-semibold text-slate-700" aria-live="polite">
-                        {completed.length} of {items.length} complete
-                      </p>
-                      <span aria-hidden="true" className="mt-2 block h-1.5 w-48 max-w-full overflow-hidden rounded-full bg-slate-900/10">
-                        <span
-                          className="progress-fill block h-full rounded-full transition-[width] duration-500"
-                          style={{ width: `${progress * 100}%` }}
-                        />
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                      <GlassButton size="lg" onClick={clearAll}>
-                        Clear
-                      </GlassButton>
-                      {completed.length > 1 && (
-                        <GlassButton size="lg" onClick={downloadAll} icon={<DownloadIcon />} iconPosition="start">
-                          Download ZIP
-                        </GlassButton>
-                      )}
-                      {processing && (
-                        <GlassButton size="lg" material="tinted" className="bg-rose-700 text-white" onClick={cancelCompression}>
-                          Cancel batch
-                        </GlassButton>
-                      )}
-                      {(actionBusy || hasCompressible) && (
-                        <GlassActionButton
-                          size="lg"
-                          material="tinted"
-                          className="bg-slate-950 text-white"
-                          pendingLabel="Compressing"
-                          successLabel="Batch finished"
-                          errorLabel="Worker not ready"
-                          resetAfter={ACTION_RESET_MS}
-                          resetKey={actionResetKey}
-                          disabled={!actionBusy && workerStatus !== "ready"}
-                          onAction={runBatch}
-                        >
-                          Compress batch
-                        </GlassActionButton>
-                      )}
-                    </div>
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-hairline pt-4">
+                  <div className="relative">
+                    <label htmlFor="format" className="silk block text-ink">
+                      Format
+                    </label>
+                    <select
+                      id="format"
+                      value={format}
+                      disabled={processing}
+                      aria-describedby="format-hint"
+                      onChange={(event) => onFormatChange(event.target.value as OutputFormat)}
+                      className={SELECT}
+                    >
+                      {FORMAT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronIcon />
                   </div>
+                  <div className="relative">
+                    <label htmlFor="engine" className="silk block text-ink">
+                      Engine
+                    </label>
+                    <select
+                      id="engine"
+                      value={engine}
+                      disabled={processing}
+                      onChange={(event) => onEngineChange(event.target.value as CompressionEngine)}
+                      className={SELECT}
+                    >
+                      {ENGINE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronIcon />
+                  </div>
+                </div>
+                <p id="format-hint" className="mt-2.5 text-[13px] leading-5 text-muted">
+                  {currentFormat?.hint}. Settings lock when a batch starts.
+                </p>
+              </div>
+            </section>
 
-                  <ul className="mt-5 space-y-3">
-                    {items.map((item) => {
-                      const hasOutput = typeof item.outputSize === "number";
-                      const delta = hasOutput
-                        ? formatSizeDelta(item.file.size, item.outputSize as number)
-                        : null;
-                      const grew = hasOutput && (item.outputSize as number) > item.file.size;
-                      const ratio = hasOutput
-                        ? Math.min(1, (item.outputSize as number) / Math.max(1, item.file.size))
-                        : 1;
-                      const encoder = engineLabel(item.engineUsed);
+            {/* Engine module */}
+            <section aria-labelledby="engine-title" className="order-5">
+              <div className="lcd rounded-[6px] p-4 text-[#efede6]">
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
+                  <p className="silk text-[#a9a597]">
+                    <span className="mr-2">04</span>Engine module
+                  </p>
+                  <p className="font-mono text-sm font-bold tracking-[0.04em] text-signal">RUST/WASM</p>
+                </div>
+                <h2 id="engine-title" className="mt-3.5 text-[17px] font-bold leading-6 tracking-[-0.01em]">
+                  Rust-powered PNG optimisation
+                </h2>
+                <p className="mt-1.5 text-[13px] leading-5 text-[#c9c6bb]">
+                  PNG goes through OxiPNG, written in Rust. JPEG, WebP and AVIF use C encoders. All of
+                  them are compiled to WebAssembly and run in a Web Worker on this device.
+                </p>
 
+                <table className="mt-4 w-full border-collapse font-mono text-[13px]">
+                  <caption className="sr-only">Codec stack</caption>
+                  <thead>
+                    <tr className="silk text-left text-[#a9a597]">
+                      <th scope="col" className="pb-1.5 font-semibold">Lang</th>
+                      <th scope="col" className="pb-1.5 font-semibold">Codec</th>
+                      <th scope="col" className="pb-1.5 text-right font-semibold">Job</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CODEC_PLATE.map((row) => {
+                      const used = row.ids.some((id) => usedEngines.has(id));
                       return (
-                        <li
-                          key={item.id}
-                          className={`queue-row grid grid-cols-[4rem_minmax(0,1fr)] items-start sm:items-center gap-x-4 gap-y-3 rounded-[22px] border bg-white/80 p-3 shadow-sm sm:grid-cols-[4rem_minmax(0,1fr)_auto] ${
-                            grew ? "border-amber-500/40" : "border-slate-900/[0.07]"
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setSelectedId(item.id)}
-                            className="relative h-16 w-16 overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-900/10 transition hover:ring-violet-500"
-                            aria-label={`Preview ${item.file.name}`}
-                          >
-                            <Image
-                              src={item.outputUrl || item.originalUrl}
-                              alt=""
-                              fill
-                              unoptimized
-                              className="object-cover"
-                            />
-                          </button>
-
-                          <div className="min-w-0">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <p className="truncate text-sm font-black sm:text-base">{item.file.name}</p>
+                        <tr key={row.codec} className="border-t border-white/10">
+                          <td className={`py-2 pr-2 font-bold ${row.lang === "Rust" ? "text-signal" : "text-[#c9c6bb]"}`}>
+                            {row.lang}
+                          </td>
+                          <td className="py-2 pr-2">
+                            <span className="inline-flex items-center gap-2">
                               <span
-                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-black capitalize ${STATUS_STYLE[item.status]}`}
-                              >
-                                {item.status}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-sm text-slate-700">
-                              {formatBytes(item.file.size)}
-                              {hasOutput ? ` → ${formatBytes(item.outputSize as number)}` : ""}
-                              {delta ? (
-                                <>
-                                  {" · "}
-                                  <strong className={`whitespace-nowrap ${grew ? "text-amber-900" : "text-emerald-800"}`}>{delta}</strong>
-                                </>
-                              ) : null}
-                            </p>
-                            {hasOutput && (
-                              <span aria-hidden="true" className="mt-2 block h-1.5 max-w-xs overflow-hidden rounded-full bg-slate-900/10">
-                                <span
-                                  className={`block h-full rounded-full ${grew ? "bg-amber-500" : "progress-fill"}`}
-                                  style={{ width: `${ratio * 100}%` }}
-                                />
-                              </span>
-                            )}
-                            {encoder && (
-                              <p className="mt-1.5 text-xs font-bold uppercase tracking-[0.1em] text-violet-800">
-                                {encoder}
-                              </p>
-                            )}
-                            {grew && (
-                              <p className="mt-2 flex gap-1.5 rounded-xl bg-amber-50 px-2.5 py-1.5 text-sm font-semibold leading-5 text-amber-950">
-                                <WarningIcon />
-                                <span>
-                                  Output is larger than the original. Keep the original, or try another
-                                  format or a lower quality.
-                                </span>
-                              </p>
-                            )}
-                            {item.error && (
-                              <p className="mt-1 break-words text-sm font-bold text-rose-800 [overflow-wrap:anywhere]">{item.error}</p>
-                            )}
-                          </div>
-
-                          <div className="col-span-2 flex items-center justify-end gap-2 sm:col-span-1">
-                            {item.status === "done" && (
-                              <button
-                                type="button"
-                                onClick={() => downloadItem(item)}
-                                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-slate-950 px-4 text-sm font-black text-white transition hover:bg-violet-800"
-                              >
-                                <DownloadIcon />
-                                Download
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => removeItem(item.id)}
-                              disabled={item.status === "processing"}
-                              className="grid h-11 w-11 place-items-center rounded-full text-slate-700 transition hover:bg-rose-50 hover:text-rose-800 disabled:cursor-not-allowed disabled:opacity-40"
-                              aria-label={`Remove ${item.file.name}`}
-                            >
-                              <CloseIcon />
-                            </button>
-                          </div>
-                        </li>
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 rounded-full ${used ? "bg-[#2fbf71]" : "bg-white/15"}`}
+                              />
+                              {row.codec}
+                              {used && <span className="sr-only"> (used in this session)</span>}
+                            </span>
+                          </td>
+                          <td className="py-2 text-right text-[#c9c6bb]">{row.job}</td>
+                        </tr>
                       );
                     })}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </div>
+                  </tbody>
+                </table>
 
-          <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:mt-5 lg:gap-5">
-            {summary.map((item) => (
-              <GlassCard key={item.label} className="rounded-[22px] p-4 sm:p-5">
-                <dt className="text-xs font-bold uppercase tracking-[0.14em] opacity-80">{item.label}</dt>
-                <dd className="mt-1 text-xl font-black tracking-[-0.03em] sm:text-2xl">{item.value}</dd>
-              </GlassCard>
-            ))}
-          </dl>
-
-          {completed.length > 0 && (
-            <div
-              data-grew={totalOutput > completedOriginal || undefined}
-              className="results-banner mt-4 flex flex-col gap-4 rounded-[28px] p-5 text-white shadow-[0_24px_60px_-24px_rgba(6,78,59,0.6)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
-              <div>
-                <p className="text-sm font-bold uppercase tracking-[0.14em] text-white">Results</p>
-                <p className="mt-1 text-lg leading-7 sm:text-xl">
-                  <strong>
-                    {completed.length} file{completed.length === 1 ? "" : "s"}
-                  </strong>{" "}
-                  ready locally · {formatSizeDelta(completedOriginal, totalOutput)} overall
-                  {savedBytes > 0 ? ` · ${formatBytes(savedBytes)} saved` : ""}.
-                </p>
-                {totalOutput > completedOriginal && (
-                  <p className="mt-1 text-sm font-semibold text-white">
-                    Some outputs grew. Keep those originals, or try another format or a lower quality.
+                {/* TODO(rust-engine): replace this with the ZeroByte Rust engine's own measured figure
+                    (same fixture, CI evidence) once it ships. The numbers below are OxiPNG's, from the
+                    codec evidence run recorded in PROGRESS.md. */}
+                <div className="mt-4 rounded-[4px] border border-white/10 p-3">
+                  <p className="silk text-[#a9a597]">Bench · OxiPNG · 320×240 PNG fixture</p>
+                  <p className="mt-2 flex items-baseline justify-between gap-3">
+                    <span className="font-mono text-[13px] text-[#c9c6bb]">168,070 → 39,150 B</span>
+                    <span className="whitespace-nowrap">
+                      <span className="seg text-[26px]">
+                        <span aria-hidden="true" className="seg-ghost">88</span>
+                        <span className="seg-lit">77</span>
+                      </span>
+                      <span className="ml-1 font-mono text-xs font-semibold text-[#a9a597]">% OFF</span>
+                    </span>
                   </p>
-                )}
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={downloadAll}
-                className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 text-sm font-black text-emerald-950 shadow-lg transition hover:bg-emerald-50"
-              >
-                <DownloadIcon />
-                Download completed files as ZIP
-              </button>
+            </section>
+          </div>
+        </div>
+
+        <section aria-labelledby="privacy-title" className="border-t border-ink py-8">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-10">
+            <div>
+              <p className="silk text-muted">05 Privacy</p>
+              <h2 id="privacy-title" className="mt-2 text-[17px] font-bold tracking-[-0.01em]">
+                Private by design
+              </h2>
+              <p className="mt-1.5 max-w-sm text-sm leading-6 text-muted">
+                No account. No paywall. All unlocked: every codec and control, MIT licensed.
+              </p>
             </div>
-          )}
-        </section>
-
-        <section id="how-it-works" className="scroll-mt-8 py-16 sm:py-24" aria-labelledby="how-title">
-          <div className="max-w-2xl">
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-violet-800">
-              Why it is different
-            </p>
-            <h2 id="how-title" className="mt-3 text-3xl font-black tracking-[-0.045em] sm:text-4xl">
-              A useful tool, not a funnel.
-            </h2>
-            <p className="mt-4 text-base leading-7 text-slate-700 sm:text-lg">
-              The product is the compressor. There is no registration journey, artificial quota
-              or hidden edition behind it.
-            </p>
-          </div>
-
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {[
-              [
-                "Open codecs",
-                "MozJPEG, OxiPNG, libwebp and libavif run through WebAssembly in your browser.",
-              ],
-              [
-                "Honest batch results",
-                "Each file reports its real encoder and size change. Duplicate ZIP names are kept safely.",
-              ],
-              [
-                "Auditable privacy",
-                "No account database, analytics script or image-upload service is present in the application.",
-              ],
-            ].map(([title, description], index) => (
-              <article key={title} className={`${PANEL} p-6`}>
-                <span className="grid h-11 w-11 place-items-center rounded-xl bg-violet-100 font-mono text-sm font-bold text-violet-900">
-                  0{index + 1}
-                </span>
-                <h3 className="mt-6 text-lg font-black tracking-[-0.025em]">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-700">{description}</p>
-              </article>
-            ))}
+            <dl className="grid gap-5 text-sm leading-6 sm:grid-cols-3">
+              {[
+                ["Local session", "Files are read and compressed inside this tab. Close it and they are gone."],
+                ["No upload path", "No upload endpoint, login or analytics. The CSP only allows this origin."],
+                ["Auditable", "Open source. Each file reports the encoder that actually produced it."],
+              ].map(([term, detail]) => (
+                <div key={term} className="border-t border-hairline pt-3">
+                  <dt className="font-mono text-[13px] font-bold">{term}</dt>
+                  <dd className="mt-1 text-muted">{detail}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
-
-        <footer className="flex flex-col gap-3 border-t border-slate-900/10 py-6 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between">
-          <p>ZeroByteMode processes images locally. Source available under the repository licence.</p>
-          <div className="flex gap-2">
-            <a
-              href="https://github.com/wilfgrainger/zerobytemode"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 items-center rounded-xl px-3 font-black text-slate-900 hover:bg-white/60 hover:text-violet-800"
-            >
-              GitHub
-            </a>
-            <a
-              href="https://github.com/wilfgrainger/zerobytemode/blob/main/PRIVACY.md"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-11 items-center rounded-xl px-3 font-black text-slate-900 hover:bg-white/60 hover:text-violet-800"
-            >
-              Privacy
-            </a>
-          </div>
-        </footer>
       </div>
 
       {selected && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-md sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80 p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby="preview-title"
@@ -1248,14 +1307,14 @@ export default function Home() {
         >
           <div
             ref={dialogRef}
-            className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-[28px] border border-white/70 bg-white/90 shadow-2xl backdrop-blur-2xl"
+            className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-[8px] border border-ink bg-panel shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-4 border-b border-slate-900/10 px-5 py-3">
+            <div className="flex items-center justify-between gap-4 border-b border-ink/20 px-4 py-3">
               <div className="min-w-0">
-                <p id="preview-title" className="truncate text-base font-black">
+                <p id="preview-title" className="truncate font-mono text-sm font-bold">
                   {selected.file.name}
                 </p>
-                <p id="preview-description" className="text-sm text-slate-700">
+                <p id="preview-description" className="font-mono text-[13px] tabular-nums text-muted">
                   Original {formatBytes(selected.file.size)}
                   {typeof selected.outputSize === "number"
                     ? ` · Output ${formatBytes(selected.outputSize)} · ${formatSizeDelta(selected.file.size, selected.outputSize)}`
@@ -1266,12 +1325,12 @@ export default function Home() {
                 ref={closeButtonRef}
                 type="button"
                 onClick={() => setSelectedId(null)}
-                className="min-h-11 shrink-0 rounded-full bg-slate-950 px-5 text-sm font-black text-white transition hover:bg-violet-800"
+                className="min-h-11 shrink-0 rounded-[4px] bg-ink px-5 font-mono text-sm font-bold text-chassis transition hover:bg-black"
               >
                 Close
               </button>
             </div>
-            <div className="checkerboard grid min-h-[60vh] gap-px bg-slate-200 md:grid-cols-2">
+            <div className="checkerboard grid min-h-[60vh] gap-px bg-ink/20 md:grid-cols-2">
               <figure className="relative min-h-[30vh]">
                 <Image
                   src={selected.originalUrl}
@@ -1280,7 +1339,7 @@ export default function Home() {
                   unoptimized
                   className="object-contain p-4"
                 />
-                <figcaption className="absolute left-4 top-4 rounded-full bg-slate-950/90 px-3 py-1 text-xs font-black uppercase tracking-[0.12em] text-white">
+                <figcaption className="silk absolute left-3 top-3 rounded-[3px] bg-ink px-2 py-1 text-chassis">
                   Original
                 </figcaption>
               </figure>
@@ -1292,7 +1351,7 @@ export default function Home() {
                   unoptimized
                   className="object-contain p-4"
                 />
-                <figcaption className="absolute left-4 top-4 rounded-full bg-violet-800/95 px-3 py-1 text-xs font-black uppercase tracking-[0.12em] text-white">
+                <figcaption className="silk absolute left-3 top-3 rounded-[3px] bg-signal px-2 py-1 text-ink">
                   {selected.outputUrl ? "Compressed" : "Awaiting compression"}
                 </figcaption>
               </figure>
