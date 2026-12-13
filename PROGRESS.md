@@ -24,6 +24,18 @@ ZeroByteMode is one complete open-source image compressor that runs locally in t
 - `public/CNAME` is the custom-domain source and `out/` is the deployable application unit.
 - No Worker runtime, Wrangler configuration, backend, API or remote processing service is part of the product.
 
+## Liquid Glass interface candidate (branch `wt/ui`)
+
+- Redesigned page over a light colour-field backdrop. Buttons, the quality presets, the batch action and the summary cards use Liquid Glass UI (MIT, vendored unmodified in `src/components/liquid-glass/`); layout panels and queue rows are plain CSS so long queues add no glass surfaces.
+- New dependencies: `@ui-sdk/core` and `@ui-sdk/react` pinned to `0.1.0-beta.13` (Apache-2.0, no transitive dependencies, no network code). The glass draws from one shared WebGL2 context and falls back to plain CSS without WebGL2; reduced motion freezes it.
+- Format and engine stay native `<select>` controls and quality stays a native range input, so keyboard use and the codec tests are unchanged.
+- Outputs larger than their input show a warning on the row and in the results banner.
+- Social preview `public/og-image.png` (1200×630, `summary_large_image`), `public/favicon.ico` and maskable manifest icons were generated locally.
+- Production CSP no longer allows `unsafe-eval` or Blob workers; `next dev` still adds `unsafe-eval` for its source maps.
+- `next` and `eslint-config-next` are 16.5.1; `npm audit --audit-level=high` is clean (moderate `minimatch` findings remain in lint tooling only).
+- Evidence: `npm run check` passes (Playwright 28 of 28 with a local Chromium override), and a pixel-based contrast audit of 217 text elements at 1440px and 360px finds none under WCAG AA.
+- Risk: UI SDK is a beta package; the glass needs WebGL2 for its full look and costs a DOM snapshot per surface.
+
 ## Reliability candidate
 
 PR `#58` hardens the complete local journey without changing the hosting or privacy architecture:
@@ -83,3 +95,10 @@ Every push to `main` runs the complete validation suite and deploys the exact st
 ## Next highest-value action
 
 Complete the PR `#58` quality gate and independent review. Once explicitly approved, merge it to `main`, allow the existing GitHub Pages workflow to deploy the exact artifact, then verify the live compression journey at `zerobytemode.com`.
+
+## Compression core hardening (branch `wt/review`)
+
+- Worker flattens transparency onto white for JPEG output (was black), applies EXIF orientation explicitly, sniffs real format from magic bytes, rejects empty/HEIC/oversized (>100 MP, read from the header before decoding) files with clear errors, keeps animated PNG/WebP/AVIF originals, retains the original when a same-format re-encode (including via fallback) is not smaller, serialises jobs, and falls back to the bundled WebP/AVIF codec when the browser cannot encode them.
+- Filenames: Windows-reserved characters/device names, bidi overrides and over-long names are neutralised; only real image extensions are stripped from the stem.
+- Evidence: 43 Chromium tests (new `tests/worker.spec.ts` drives the worker directly, independent of UI selectors).
+- Remaining: `npm audit` reports a critical `next` advisory set (self-hosted/server features, not used by a static export) plus transitive highs; fixing needs a Next bump outside the pinned range.
