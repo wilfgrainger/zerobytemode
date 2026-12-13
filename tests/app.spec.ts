@@ -47,6 +47,7 @@ test.describe("ZeroByteMode open local edition", () => {
     await expect(engine).toBeEnabled();
     await expect(engine.locator("option")).toHaveText([
       "Auto-pilot",
+      "ZeroByte Rust engine",
       "MozJPEG",
       "OxiPNG",
       "libwebp",

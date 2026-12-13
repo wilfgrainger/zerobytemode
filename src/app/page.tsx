@@ -17,15 +17,18 @@ import { GlassTabs } from "../components/liquid-glass/glass-tabs";
 import {
   CompressionEngine,
   CompressionRequest,
+  ENGINE_CHOICES,
   FILE_ACCEPT,
   OutputFormat,
   createCompressionRequest,
   engineLabel,
+  fixedEngineType,
   formatSizeDelta,
   normaliseImageFile,
   outputFilename,
   uniqueFilename,
 } from "../lib/compression";
+import { RUST_ENGINE_DESCRIPTION, RUST_ENGINE_FACTS, RUST_ENGINE_LABEL } from "../lib/rust-engine";
 
 type FileStatus = "staged" | "pending" | "processing" | "done" | "error";
 type WorkerStatus = "starting" | "ready" | "error";
@@ -39,6 +42,7 @@ interface ImageItem {
   outputSize?: number;
   outputType?: string;
   engineUsed?: string;
+  engineDetail?: EngineDetail;
   request?: CompressionRequest;
   /** performance.now() when the worker took the file, and how long it took (readouts only). */
   startedAt?: number;
@@ -56,6 +60,16 @@ interface WorkerMessage {
   size?: number;
   error?: string;
   engineUsed?: string;
+  engineDetail?: EngineDetail;
+}
+
+/** What the worker reports about a Rust engine encode (see compressor.worker.ts). */
+interface EngineDetail {
+  colours: number;
+  psnr: number;
+  lossless: boolean;
+  comparedWith?: { engine: string; size: number };
+  kept?: "rust" | "lossless";
 }
 
 const FORMAT_OPTIONS: Array<{ value: OutputFormat; label: string; hint: string }> = [
@@ -65,23 +79,6 @@ const FORMAT_OPTIONS: Array<{ value: OutputFormat; label: string; hint: string }
   { value: "image/avif", label: "AVIF", hint: "Smallest modern output" },
   { value: "image/png", label: "PNG", hint: "Lossless output" },
 ];
-
-const ENGINE_OPTIONS: Array<{ value: CompressionEngine; label: string }> = [
-  { value: "autopilot", label: "Auto-pilot" },
-  { value: "mozjpeg", label: "MozJPEG" },
-  { value: "oxipng", label: "OxiPNG" },
-  { value: "webp", label: "libwebp" },
-  { value: "avif", label: "libavif" },
-  { value: "browser", label: "Browser native" },
-  // TODO(rust-engine): add { value: "rust", label: "ZeroByte Rust engine" } when src/lib ships it.
-];
-
-const FIXED_ENGINE_FORMAT: Partial<Record<CompressionEngine, OutputFormat>> = {
-  mozjpeg: "image/jpeg",
-  oxipng: "image/png",
-  webp: "image/webp",
-  avif: "image/avif",
-};
 
 type QualityPreset = "small" | "balanced" | "sharp";
 
@@ -236,22 +233,46 @@ const percentSaved = (input: number, output: number) =>
 const formatElapsed = (ms: number) =>
   ms >= 10_000 ? { value: (ms / 1000).toFixed(1), unit: "S" } : { value: String(Math.round(ms)), unit: "MS" };
 
-// Which language each encoder is written in, for the per-file engine tag. OxiPNG is Rust;
-// MozJPEG, libwebp and libavif are C; all run as WebAssembly in the worker.
-// TODO(rust-engine): when src/lib exposes the first-party "rust" engine (ZeroByte Rust engine),
-// map its engineUsed ids here as "Rust".
+// Which language each encoder is written in, for the per-file engine tag. The ZeroByte engine
+// and OxiPNG are Rust; MozJPEG, libwebp and libavif are C; all run as WebAssembly in the worker.
+const RUST_IDS = ["rust", "rust-lossless", "oxipng", "oxipng-fallback"];
+const C_IDS = ["mozjpeg", "webp", "avif", "webp-fallback", "avif-fallback"];
 const engineLineage = (engineUsed?: string): "Rust" | "C" | "Browser" | null => {
   if (!engineUsed || engineUsed === "original-retained") return null;
-  if (engineUsed === "oxipng") return "Rust";
-  if (["mozjpeg", "webp", "avif", "webp-fallback", "avif-fallback"].includes(engineUsed)) return "C";
+  if (RUST_IDS.includes(engineUsed)) return "Rust";
+  if (C_IDS.includes(engineUsed)) return "C";
   return "Browser";
 };
 
-// The codec stack as printed on the engine module's spec plate. Every row is shipped today.
-// TODO(rust-engine): add the ZeroByte Rust engine rows here (lossy PNG quantiser + OxiPNG, and
-// rav1e AVIF if it lands) once the engine exists in src/lib, and only claim what it ships.
+/** The Rust engine's encode on a result row: palette and PSNR, then what Auto-pilot compared. */
+const describeEngineDetail = (detail?: EngineDetail) => {
+  if (!detail) return null;
+  const encode = detail.lossless
+    ? `${detail.colours} colours · exact`
+    : `${detail.colours} colours · ${detail.psnr.toFixed(1)} dB`;
+  if (!detail.comparedWith) return { encode, compare: null };
+  const other = engineLabel(detail.comparedWith.engine) ?? detail.comparedWith.engine;
+  return detail.kept === "rust"
+    ? { encode, compare: `vs ${other} ${formatBytes(detail.comparedWith.size)}` }
+    : { encode: `Rust tried ${encode}`, compare: `kept ${other}` };
+};
+
+// Benchmark from the Rust engine branch (PROGRESS.md, "Benchmark"): Chromium worker round-trip,
+// quality 82, a synthetic deterministic 1280×720 photo-like fixture drawn in tests/rust-engine.spec.ts.
+// Update these numbers only from a new measured run.
+const RUST_BENCH = {
+  quality: 82,
+  fixture: "1280×720 synthetic photo-like PNG",
+  input: 2_058_407,
+  rust: 446_755,
+  psnr: 34.3,
+  oxipng: 1_425_524,
+};
+
+// The codec stack as printed on the engine module's spec plate. Every row ships today.
 const CODEC_PLATE: Array<{ lang: "Rust" | "C" | "JS"; codec: string; job: string; ids: string[] }> = [
-  { lang: "Rust", codec: "OxiPNG", job: "Lossless PNG", ids: ["oxipng"] },
+  { lang: "Rust", codec: "ZeroByte engine", job: "Palette PNG", ids: ["rust", "rust-lossless"] },
+  { lang: "Rust", codec: "OxiPNG", job: "Lossless PNG", ids: ["oxipng", "oxipng-fallback"] },
   { lang: "C", codec: "MozJPEG", job: "JPEG", ids: ["mozjpeg"] },
   { lang: "C", codec: "libwebp", job: "WebP", ids: ["webp", "webp-fallback"] },
   { lang: "C", codec: "libavif", job: "AVIF", ids: ["avif", "avif-fallback"] },
@@ -336,6 +357,7 @@ export default function Home() {
                   outputSize: data.size,
                   outputType: data.blob?.type || item.file.type || "image/webp",
                   engineUsed: data.engineUsed,
+                  engineDetail: data.engineDetail,
                   elapsedMs: item.startedAt === undefined ? undefined : performance.now() - item.startedAt,
                   status: "done",
                   error: undefined,
@@ -701,13 +723,13 @@ export default function Home() {
 
   const onFormatChange = (nextFormat: OutputFormat) => {
     setFormat(nextFormat);
-    const fixedFormat = FIXED_ENGINE_FORMAT[engine];
+    const fixedFormat = fixedEngineType(engine);
     if (fixedFormat && fixedFormat !== nextFormat) setEngine("autopilot");
   };
 
   const onEngineChange = (nextEngine: CompressionEngine) => {
     setEngine(nextEngine);
-    const fixedFormat = FIXED_ENGINE_FORMAT[nextEngine];
+    const fixedFormat = fixedEngineType(nextEngine);
     if (fixedFormat) setFormat(fixedFormat);
   };
 
@@ -769,7 +791,7 @@ export default function Home() {
                 Compress images on your device.
               </h1>
               <p className="mt-2 max-w-3xl font-mono text-[13px] leading-5 text-muted sm:text-sm sm:leading-6">
-                JPEG, PNG, WebP, AVIF. Rust and C codecs compiled to WebAssembly. 0 bytes uploaded.
+                JPEG, PNG, WebP, AVIF. Our own Rust PNG engine, compiled to WebAssembly. 0 bytes uploaded.
               </p>
 
               <div className="lcd mt-4 rounded-[6px] p-3.5 sm:mt-5 sm:p-5" role="group" aria-label="Batch readout">
@@ -913,6 +935,7 @@ export default function Home() {
                       const saved = hasOutput ? percentSaved(item.file.size, item.outputSize as number) : null;
                       const encoder = engineLabel(item.engineUsed);
                       const lineage = engineLineage(item.engineUsed);
+                    const detail = describeEngineDetail(item.engineDetail);
 
                       return (
                         <li
@@ -951,13 +974,34 @@ export default function Home() {
                                     lineage === "Rust" ? "bg-ink text-signal" : "border border-ink/30 text-ink"
                                   }`}
                                 >
-                                  {lineage ? `${lineage} · ` : ""}{encoder}
+                                  {item.engineUsed === "rust"
+                                    ? "Rust engine"
+                                    : item.engineUsed === "rust-lossless"
+                                      ? "Rust engine · exact"
+                                      : `${lineage && !encoder.includes(lineage) ? `${lineage} · ` : ""}${encoder}`}
                                 </span>
                               )}
-                              {item.elapsedMs !== undefined && item.status === "done" && (
-                                <span className="tabular-nums text-muted">{Math.round(item.elapsedMs)} ms</span>
-                              )}
                             </p>
+                            {item.status === "done" && (
+                              <p className="mt-1 font-mono text-xs leading-4 tabular-nums text-muted">
+                                {item.elapsedMs !== undefined && (
+                                  <span className="hidden sm:inline">
+                                    {Math.round(item.elapsedMs)} ms{detail ? " · " : ""}
+                                  </span>
+                                )}
+                                {detail && (
+                                  <>
+                                    <span className="whitespace-nowrap">{detail.encode}</span>
+                                    {detail.compare && (
+                                      <>
+                                        {" · "}
+                                        <span className="whitespace-nowrap">{detail.compare}</span>
+                                      </>
+                                    )}
+                                  </>
+                                )}
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-3">
@@ -1077,7 +1121,7 @@ export default function Home() {
             </section>
           </div>
 
-          <div className="contents lg:flex lg:flex-col lg:gap-5">
+          <div className="contents lg:block">
             {/* Controls */}
             <section className="order-3" aria-labelledby="settings-title">
               <div className="rounded-[6px] border border-ink/25 bg-panel p-4 shadow-[0_1px_0_#fff_inset,0_1px_2px_rgba(20,20,18,0.08)]">
@@ -1157,7 +1201,7 @@ export default function Home() {
                       onChange={(event) => onEngineChange(event.target.value as CompressionEngine)}
                       className={SELECT}
                     >
-                      {ENGINE_OPTIONS.map((option) => (
+                      {ENGINE_CHOICES.map((option) => (
                         <option key={option.value} value={option.value}>
                           {option.label}
                         </option>
@@ -1172,73 +1216,93 @@ export default function Home() {
               </div>
             </section>
 
-            {/* Engine module */}
-            <section aria-labelledby="engine-title" className="order-5">
-              <div className="lcd rounded-[6px] p-4 text-[#efede6]">
-                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
-                  <p className="silk text-[#a9a597]">
-                    <span className="mr-2">04</span>Engine module
-                  </p>
-                  <p className="font-mono text-sm font-bold tracking-[0.04em] text-signal">RUST/WASM</p>
-                </div>
-                <h2 id="engine-title" className="mt-3.5 text-[17px] font-bold leading-6 tracking-[-0.01em]">
-                  Rust-powered PNG optimisation
-                </h2>
-                <p className="mt-1.5 text-[13px] leading-5 text-[#c9c6bb]">
-                  PNG goes through OxiPNG, written in Rust. JPEG, WebP and AVIF use C encoders. All of
-                  them are compiled to WebAssembly and run in a Web Worker on this device.
-                </p>
-
-                <table className="mt-4 w-full border-collapse font-mono text-[13px]">
-                  <caption className="sr-only">Codec stack</caption>
-                  <thead>
-                    <tr className="silk text-left text-[#a9a597]">
-                      <th scope="col" className="pb-1.5 font-semibold">Lang</th>
-                      <th scope="col" className="pb-1.5 font-semibold">Codec</th>
-                      <th scope="col" className="pb-1.5 text-right font-semibold">Job</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {CODEC_PLATE.map((row) => {
-                      const used = row.ids.some((id) => usedEngines.has(id));
-                      return (
-                        <tr key={row.codec} className="border-t border-white/10">
-                          <td className={`py-2 pr-2 font-bold ${row.lang === "Rust" ? "text-signal" : "text-[#c9c6bb]"}`}>
-                            {row.lang}
-                          </td>
-                          <td className="py-2 pr-2">
-                            <span className="inline-flex items-center gap-2">
-                              <span
-                                aria-hidden="true"
-                                className={`h-1.5 w-1.5 rounded-full ${used ? "bg-[#2fbf71]" : "bg-white/15"}`}
-                              />
-                              {row.codec}
-                              {used && <span className="sr-only"> (used in this session)</span>}
-                            </span>
-                          </td>
-                          <td className="py-2 text-right text-[#c9c6bb]">{row.job}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-
-                {/* TODO(rust-engine): replace this with the ZeroByte Rust engine's own measured figure
-                    (same fixture, CI evidence) once it ships. The numbers below are OxiPNG's, from the
-                    codec evidence run recorded in PROGRESS.md. */}
-                <div className="mt-4 rounded-[4px] border border-white/10 p-3">
-                  <p className="silk text-[#a9a597]">Bench · OxiPNG · 320×240 PNG fixture</p>
-                  <p className="mt-2 flex items-baseline justify-between gap-3">
-                    <span className="font-mono text-[13px] text-[#c9c6bb]">168,070 → 39,150 B</span>
-                    <span className="whitespace-nowrap">
-                      <span className="seg text-[26px]">77</span>
-                      <span className="ml-1 font-mono text-xs font-semibold text-[#a9a597]">% OFF</span>
-                    </span>
-                  </p>
-                </div>
-              </div>
-            </section>
           </div>
+
+          {/* Engine module */}
+          <section aria-labelledby="engine-title" className="order-5 lg:col-span-2">
+            <div className="lcd rounded-[6px] p-4 text-[#efede6] lg:p-6">
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-2.5">
+                <p className="silk text-[#a9a597]">
+                  <span className="mr-2">04</span>Engine module
+                </p>
+                <p className="font-mono text-sm font-bold tracking-[0.04em] text-signal">RUST/WASM</p>
+              </div>
+              <div className="lg:grid lg:grid-cols-3 lg:gap-8 lg:pt-1">
+              <div>
+              <h2 id="engine-title" className="mt-3.5 text-[17px] font-bold leading-6 tracking-[-0.01em]">
+                {RUST_ENGINE_LABEL}
+              </h2>
+              <p className="mt-1.5 text-[13px] leading-5 text-[#c9c6bb]">{RUST_ENGINE_DESCRIPTION}</p>
+
+              <figure className="mt-4 rounded-[4px] border border-white/10 p-3">
+                <figcaption className="silk text-[#a9a597]">
+                  Bench · quality {RUST_BENCH.quality} · {RUST_BENCH.fixture}
+                </figcaption>
+                <p className="mt-2 flex items-baseline gap-2">
+                  <span className="seg text-[34px]">{(RUST_BENCH.oxipng / RUST_BENCH.rust).toFixed(1)}</span>
+                  <span className="font-mono text-xs font-semibold text-[#a9a597]">× smaller than lossless OxiPNG</span>
+                </p>
+                <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[13px] tabular-nums">
+                  <dt className="text-[#a9a597]">Input</dt>
+                  <dd className="text-right">{RUST_BENCH.input.toLocaleString("en-GB")} B</dd>
+                  <dt className="font-bold text-signal">Rust</dt>
+                  <dd className="text-right">
+                    {RUST_BENCH.rust.toLocaleString("en-GB")} B · {RUST_BENCH.psnr} dB
+                  </dd>
+                  <dt className="text-[#a9a597]">OxiPNG</dt>
+                  <dd className="text-right">{RUST_BENCH.oxipng.toLocaleString("en-GB")} B · lossless</dd>
+                </dl>
+                <p className="mt-2 text-xs leading-4 text-[#a9a597]">
+                  Lossy palette against lossless. Measured in tests/rust-engine.spec.ts.
+                </p>
+              </figure>
+              </div>
+
+              <ul className="mt-4 grid content-start gap-2 text-[13px] leading-5 text-[#dedbd0]">
+                {RUST_ENGINE_FACTS.map((fact) => (
+                  <li key={fact} className="flex gap-2.5">
+                    <span aria-hidden="true" className="mt-[7px] h-1.5 w-1.5 shrink-0 bg-signal" />
+                    {fact}
+                  </li>
+                ))}
+              </ul>
+
+              <table className="mt-4 h-fit w-full border-collapse font-mono text-[13px]">
+                <caption className="sr-only">Codec stack</caption>
+                <thead>
+                  <tr className="silk text-left text-[#a9a597]">
+                    <th scope="col" className="pb-1.5 font-semibold">Lang</th>
+                    <th scope="col" className="pb-1.5 font-semibold">Codec</th>
+                    <th scope="col" className="pb-1.5 text-right font-semibold">Job</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {CODEC_PLATE.map((row) => {
+                    const used = row.ids.some((id) => usedEngines.has(id));
+                    return (
+                      <tr key={row.codec} className="border-t border-white/10">
+                        <td className={`py-2 pr-2 font-bold ${row.lang === "Rust" ? "text-signal" : "text-[#c9c6bb]"}`}>
+                          {row.lang}
+                        </td>
+                        <td className="py-2 pr-2">
+                          <span className="inline-flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={`h-1.5 w-1.5 rounded-full ${used ? "bg-[#2fbf71]" : "bg-white/15"}`}
+                            />
+                            {row.codec}
+                            {used && <span className="sr-only"> (used in this session)</span>}
+                          </span>
+                        </td>
+                        <td className="py-2 text-right text-[#c9c6bb]">{row.job}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              </div>
+            </div>
+          </section>
         </div>
 
         <section aria-labelledby="privacy-title" className="border-t border-ink py-8">
