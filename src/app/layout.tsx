@@ -4,6 +4,14 @@ import "./globals.css";
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://zerobytemode.com").replace(/\/$/, "");
+const socialImage = {
+  url: `${basePath}/og-image.png`,
+  width: 1200,
+  height: 630,
+  alt: "ZeroByteMode: serious image compression, private by design.",
+};
+// `next dev` evaluates source maps with eval(); the static export needs only WebAssembly compilation.
+const devEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -29,11 +37,20 @@ export const metadata: Metadata = {
     siteName: "ZeroByteMode",
     locale: "en_GB",
     type: "website",
+    images: [socialImage],
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "ZeroByteMode | Open-source local image compressor",
     description: "Compress full image batches locally. No accounts or paid tier.",
+    images: [socialImage],
+  },
+  icons: {
+    icon: [
+      { url: `${basePath}/favicon.ico`, sizes: "16x16 32x32 48x48" },
+      { url: `${basePath}/icon.svg`, type: "image/svg+xml" },
+    ],
+    apple: [{ url: `${basePath}/icons/icon-maskable-192.png`, sizes: "192x192" }],
   },
   manifest: `${basePath}/manifest.json`,
   appleWebApp: {
@@ -44,7 +61,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f8fafc",
+  themeColor: "#f5f3ff",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -74,7 +91,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <meta
           httpEquiv="Content-Security-Policy"
-          content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'"
+          content={`default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'none'; script-src 'self' 'unsafe-inline'${devEval} 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self'; manifest-src 'self'`}
         />
         <script
           type="application/ld+json"

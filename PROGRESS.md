@@ -24,6 +24,18 @@ ZeroByteMode is one complete open-source image compressor that runs locally in t
 - `public/CNAME` is the custom-domain source and `out/` is the deployable application unit.
 - No Worker runtime, Wrangler configuration, backend, API or remote processing service is part of the product.
 
+## Liquid Glass interface candidate (branch `wt/ui`)
+
+- Redesigned page over a light colour-field backdrop. Buttons, the quality presets, the batch action and the summary cards use Liquid Glass UI (MIT, vendored unmodified in `src/components/liquid-glass/`); layout panels and queue rows are plain CSS so long queues add no glass surfaces.
+- New dependencies: `@ui-sdk/core` and `@ui-sdk/react` pinned to `0.1.0-beta.13` (Apache-2.0, no transitive dependencies, no network code). The glass draws from one shared WebGL2 context and falls back to plain CSS without WebGL2; reduced motion freezes it.
+- Format and engine stay native `<select>` controls and quality stays a native range input, so keyboard use and the codec tests are unchanged.
+- Outputs larger than their input show a warning on the row and in the results banner.
+- Social preview `public/og-image.png` (1200×630, `summary_large_image`), `public/favicon.ico` and maskable manifest icons were generated locally.
+- Production CSP no longer allows `unsafe-eval` or Blob workers; `next dev` still adds `unsafe-eval` for its source maps.
+- `next` and `eslint-config-next` are 16.5.1; `npm audit --audit-level=high` is clean (moderate `minimatch` findings remain in lint tooling only).
+- Evidence: `npm run check` passes (Playwright 28 of 28 with a local Chromium override), and a pixel-based contrast audit of 217 text elements at 1440px and 360px finds none under WCAG AA.
+- Risk: UI SDK is a beta package; the glass needs WebGL2 for its full look and costs a DOM snapshot per surface.
+
 ## Reliability candidate
 
 PR `#58` hardens the complete local journey without changing the hosting or privacy architecture:

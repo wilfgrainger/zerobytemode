@@ -123,6 +123,31 @@ test.describe("ZeroByteMode open local edition", () => {
     expect(storageKeys.session.filter(isApplicationStorageKey)).toEqual([]);
   });
 
+  test("a full local compression makes no request outside the origin or to analytics paths", async ({ page }) => {
+    const applicationOrigin = new URL(page.url()).origin;
+    const forbidden: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.protocol === "blob:" || url.protocol === "data:") return;
+      if (url.origin !== applicationOrigin || /\/(analytics|collect|telemetry|beacon|track)(\/|$)/i.test(url.pathname)) {
+        forbidden.push(request.url());
+      }
+    });
+
+    await page.reload();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "boundary.png",
+      mimeType: "image/png",
+      buffer: PNG,
+    });
+    await page.getByRole("button", { name: "Compress batch" }).click();
+    const item = page.getByRole("button", { name: "Preview boundary.png" }).locator("xpath=ancestor::li");
+    await expect(item.getByText(/^(done|error)$/)).toBeVisible({ timeout: 60_000 });
+    await page.waitForLoadState("networkidle");
+
+    expect(forbidden).toEqual([]);
+  });
+
   test("is usable at a narrow mobile width", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();

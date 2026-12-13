@@ -37,13 +37,17 @@ Queue, settings and output URLs live only in React memory. The application does 
 
 GitHub Pages receives ordinary requests for the static HTML, JavaScript, CSS, images and WASM assets. It does not receive the user's selected image files, filenames, compression settings or generated outputs.
 
+## Interface
+
+The page uses Liquid Glass UI components (vendored unmodified in `src/components/liquid-glass/`) with UI SDK for their keyboard and ARIA behaviour. One shared WebGL2 context draws every glass surface from a local snapshot of the page's own DOM; it makes no network request. Without WebGL2, or with reduced motion, the controls keep a plain CSS look.
+
 ## Browser security controls
 
 The document CSP:
 
 - limits network connections to same-origin assets and local `blob:` objects;
 - blocks forms and embedded objects;
-- permits local Blob images and browser Web Workers;
+- permits local Blob images and same-origin browser Web Workers;
 - permits the WebAssembly execution required by the codecs;
 - contains no analytics, email, payment or application-service origins.
 
