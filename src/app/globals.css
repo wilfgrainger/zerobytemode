@@ -1,8 +1,13 @@
 @import "tailwindcss";
 
+/* The page is light only. The vendored glass controls carry `dark:` classes; tie them to an
+   explicit `.dark` class (never set) instead of the visitor's system preference, so a dark
+   operating system cannot put light text on this page's light glass. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   color-scheme: light;
-  --background: #f8fafc;
+  --background: #f5f3ff;
   --foreground: #0f172a;
   --accent: #6d28d9;
 }
@@ -11,44 +16,166 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable", "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
-* {
-  box-sizing: border-box;
-}
+/* Tailwind's preflight already sets border-box. Do not add unlayered `*` rules here: they
+   would beat utilities such as the glass controls' `box-content`. */
 
 html {
   scroll-behavior: smooth;
+  background: var(--background);
 }
 
+/* The backdrop the glass bends: soft colour fields plus a faint grid, all plain gradients
+   (the glass engine reads linear and radial gradients, not CSS filters). */
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--background);
   color: var(--foreground);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  background-color: var(--background);
+  background-image:
+    linear-gradient(rgba(76, 29, 149, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(76, 29, 149, 0.045) 1px, transparent 1px),
+    radial-gradient(52rem 38rem at 8% -6%, rgba(196, 181, 253, 0.95), rgba(196, 181, 253, 0) 70%),
+    radial-gradient(44rem 34rem at 96% 4%, rgba(165, 243, 252, 0.9), rgba(165, 243, 252, 0) 70%),
+    radial-gradient(46rem 40rem at 88% 58%, rgba(251, 207, 232, 0.85), rgba(251, 207, 232, 0) 70%),
+    radial-gradient(42rem 36rem at 4% 70%, rgba(254, 240, 138, 0.6), rgba(254, 240, 138, 0) 70%),
+    radial-gradient(50rem 40rem at 50% 100%, rgba(199, 210, 254, 0.9), rgba(199, 210, 254, 0) 70%);
+  background-size: 40px 40px, 40px 40px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
 }
 
-button,
 a,
+button,
 input,
-select {
+select,
+[role="radio"] {
   outline-offset: 3px;
 }
 
-button:focus-visible,
 a:focus-visible,
+button:focus-visible,
 input:focus-visible,
-select:focus-visible {
-  outline: 3px solid rgba(109, 40, 217, 0.45);
+select:focus-visible,
+[role="radio"]:focus-visible {
+  outline: 3px solid #6d28d9;
 }
 
 ::selection {
   background: rgba(109, 40, 217, 0.2);
+}
+
+.brand-mark {
+  background: linear-gradient(140deg, #4c1d95 0%, #7c3aed 48%, #0891b2 100%);
+}
+
+.hero-gradient {
+  background: linear-gradient(100deg, #5b21b6 0%, #7c3aed 35%, #be185d 70%, #0e7490 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Hard-edged colour behind the hero card, so its rim has something to bend. */
+.orb-violet {
+  background: radial-gradient(circle at 30% 30%, #a78bfa, #6d28d9);
+}
+.orb-cyan {
+  background: radial-gradient(circle at 30% 30%, #67e8f9, #0891b2);
+}
+.orb-pink {
+  background: radial-gradient(circle at 30% 30%, #f9a8d4, #db2777);
+}
+
+.drop-icon {
+  background: linear-gradient(140deg, #6d28d9, #8b5cf6 55%, #0891b2);
+}
+
+.drop-zone[data-dragging] .drop-icon {
+  transform: translateY(-4px) scale(1.04);
+}
+
+.progress-fill {
+  background: linear-gradient(90deg, #7c3aed, #0891b2);
+}
+
+.results-banner {
+  background: linear-gradient(120deg, #065f46 0%, #047857 50%, #0e7490 100%);
+}
+.results-banner[data-grew] {
+  background: linear-gradient(120deg, #7c2d12 0%, #9a3412 55%, #92400e 100%);
+}
+
+.checkerboard > figure {
+  background-color: #f1f5f9;
+  background-image:
+    linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+    linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+/* Quality slider: a native range (keyboard, forms and tests keep working) with a 44px target. */
+.zbm-range {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+}
+.zbm-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.zbm-range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7c3aed, #0891b2) 0 / var(--fill, 50%) 100% no-repeat, rgba(15, 23, 42, 0.12);
+}
+.zbm-range::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.12);
+}
+.zbm-range::-moz-range-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7c3aed, #0891b2);
+}
+.zbm-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(46, 16, 101, 0.25), inset 0 1px 0 #fff;
+  transition: transform 150ms ease;
+}
+.zbm-range::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(46, 16, 101, 0.25);
+}
+.zbm-range:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.zbm-range:focus-visible {
+  outline-offset: 0;
+  border-radius: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {
