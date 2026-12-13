@@ -1,4 +1,4 @@
-import { access, readFile } from "node:fs/promises";
+import { access, readFile, readdir } from "node:fs/promises";
 
 const requiredFiles = [
   "LICENSE",
@@ -11,6 +11,12 @@ const requiredFiles = [
   "docs/ARCHITECTURE.md",
   "public/CNAME",
   "package-lock.json",
+  "engine/Cargo.toml",
+  "engine/Cargo.lock",
+  "engine/rust-toolchain.toml",
+  "engine/src/lib.rs",
+  "scripts/build-engine.mjs",
+  "src/lib/rust-engine.ts",
 ];
 
 const removedFiles = [
@@ -77,6 +83,8 @@ const sourceFiles = [
   "src/app/robots.ts",
   "src/app/sitemap.ts",
   "src/app/compressor.worker.ts",
+  "src/lib/rust-engine.ts",
+  "scripts/build-engine.mjs",
   "public/manifest.json",
   "package.json",
 ];
@@ -107,6 +115,57 @@ for (const marker of [
   "View source",
 ]) {
   if (!page.includes(marker)) failures.push(`Missing product marker: ${marker}`);
+}
+
+// The Rust engine is a pure computation over pixel buffers: no network, threads, filesystem,
+// browser APIs or C code, and only permissively licensed dependencies.
+const engineManifest = await readFile("engine/Cargo.toml", "utf8");
+const engineDependencies = [
+  ...(/\[dependencies\]\n([\s\S]*?)(?:\n\[|$)/.exec(engineManifest)?.[1] ?? "").matchAll(/^([a-z0-9_-]+)\s*=/gim),
+].map((match) => match[1]);
+const allowedEngineDependencies = new Set(["crc32fast", "exoquant", "miniz_oxide", "wasm-bindgen"]);
+for (const dependency of engineDependencies) {
+  if (!allowedEngineDependencies.has(dependency)) {
+    failures.push(`Rust engine dependency is not on the reviewed allowlist: ${dependency}`);
+  }
+}
+if (!engineDependencies.includes("wasm-bindgen")) failures.push("Rust engine manifest could not be parsed");
+const engineLock = await readFile("engine/Cargo.lock", "utf8");
+for (const crate of ["rayon", "web-sys", "js-sys", "reqwest", "hyper", "tokio", "cc", "imagequant", "libdeflater"]) {
+  if (new RegExp(`^name = "${crate}"$`, "m").test(engineLock)) {
+    failures.push(`Rust engine lockfile contains forbidden crate: ${crate}`);
+  }
+}
+const engineSourceDir = "engine/src";
+const engineSource = (
+  await Promise.all(
+    (await readdir(engineSourceDir))
+      .filter((name) => name.endsWith(".rs"))
+      .map((name) => readFile(`${engineSourceDir}/${name}`, "utf8")),
+  )
+).join("\n");
+for (const [label, pattern] of [
+  ["network access", /std::net|TcpStream|UdpSocket|reqwest|\bfetch\b|XMLHttpRequest|WebSocket/],
+  ["threads or shared memory", /std::thread|rayon|SharedArrayBuffer|Atomics/],
+  ["filesystem access", /std::fs|File::open|File::create/],
+  ["browser API bindings", /web_sys|js_sys/],
+  ["C code", /extern\s+"C"\s*\{|#\[link\(/],
+]) {
+  if (pattern.test(engineSource)) failures.push(`Forbidden ${label} found in Rust engine source`);
+}
+
+// CI must build the engine with the toolchain and wasm-bindgen the crate pins.
+const workflow = await readFile(".github/workflows/ci.yml", "utf8");
+const toolchain = /channel = "([^"]+)"/.exec(await readFile("engine/rust-toolchain.toml", "utf8"))?.[1];
+const lockedBindgen = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(engineLock)?.[1];
+if (!toolchain || !workflow.includes(`RUST_TOOLCHAIN: "${toolchain}"`)) {
+  failures.push("CI RUST_TOOLCHAIN must match engine/rust-toolchain.toml");
+}
+if (!lockedBindgen || !workflow.includes(`WASM_BINDGEN_VERSION: "${lockedBindgen}"`)) {
+  failures.push("CI WASM_BINDGEN_VERSION must match wasm-bindgen in engine/Cargo.lock");
+}
+if ((workflow.match(/npm run build:engine/g) ?? []).length < 2) {
+  failures.push("Both CI jobs must build the Rust engine from source");
 }
 
 const layout = await readFile("src/app/layout.tsx", "utf8");
