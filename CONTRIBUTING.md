@@ -8,12 +8,14 @@ ZeroByteMode has one open edition. Contributions must not add accounts, paid tie
 
 ## Development
 
-Use Node.js 22 and npm.
+Use Node.js 22 and npm, plus rustup and the `wasm-bindgen` CLI for the Rust engine (see the README).
 
 ```bash
 npm ci
+npm run build:engine
 npm run dev
 npm run check
+(cd engine && cargo test --release)
 ```
 
 ## Pull requests
