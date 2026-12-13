@@ -372,12 +372,13 @@ test.describe("local compression engine and format matrix", () => {
     const cases: Array<{
       fixture: ImageFixture;
       expectedType: string;
-      expectedEngine: string;
+      expectedEngine: string | string[];
     }> = [
       {
         fixture: await makeCanvasFixture(page, "image/png", "auto-source.png", 1, 64 * 1024),
         expectedType: "image/png",
-        expectedEngine: "oxipng",
+        // PNG Auto-pilot compares the Rust palette encoder with lossless OxiPNG and keeps one.
+        expectedEngine: ["oxipng", "rust", "rust-lossless"],
       },
       {
         fixture: await makeCanvasFixture(page, "image/jpeg", "auto-source.jpg", 1, 64 * 1024),
@@ -398,7 +399,7 @@ test.describe("local compression engine and format matrix", () => {
         quality: 82,
       });
       expectValidFormat(result, autoCase.expectedType);
-      expect(result.engineUsed).toBe(autoCase.expectedEngine);
+      expect([autoCase.expectedEngine].flat()).toContain(result.engineUsed);
       expect(result.outputSize).toBeLessThan(result.inputSize);
       await clearQueue(page);
     }

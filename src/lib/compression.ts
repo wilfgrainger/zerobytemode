@@ -1,3 +1,5 @@
+import { RUST_ENGINE_LABEL } from "./rust-engine";
+
 export type OutputFormat =
   | "auto"
   | "image/jpeg"
@@ -11,7 +13,8 @@ export type CompressionEngine =
   | "mozjpeg"
   | "oxipng"
   | "webp"
-  | "avif";
+  | "avif"
+  | "rust";
 
 export type SupportedImageType = Exclude<OutputFormat, "auto">;
 
@@ -52,8 +55,25 @@ const FIXED_ENGINE_TYPE: Partial<Record<CompressionEngine, SupportedImageType>> 
   avif: "image/avif",
   mozjpeg: "image/jpeg",
   oxipng: "image/png",
+  rust: "image/png",
   webp: "image/webp",
 };
+
+/** Engine picker entries, in display order. The page may render these directly. */
+export const ENGINE_CHOICES: ReadonlyArray<{ value: CompressionEngine; label: string }> = [
+  { value: "autopilot", label: "Auto-pilot" },
+  { value: "rust", label: RUST_ENGINE_LABEL },
+  { value: "mozjpeg", label: "MozJPEG" },
+  { value: "oxipng", label: "OxiPNG" },
+  { value: "webp", label: "libwebp" },
+  { value: "avif", label: "libavif" },
+  { value: "browser", label: "Browser native" },
+];
+
+/** The one output format an engine produces, or null when it follows the format picker. */
+export function fixedEngineType(engine: CompressionEngine): SupportedImageType | null {
+  return FIXED_ENGINE_TYPE[engine] ?? null;
+}
 
 const ENGINE_LABELS: Record<string, string> = {
   avif: "libavif",
@@ -65,6 +85,9 @@ const ENGINE_LABELS: Record<string, string> = {
   mozjpeg: "MozJPEG",
   "original-retained": "original kept",
   oxipng: "OxiPNG",
+  "oxipng-fallback": "OxiPNG fallback",
+  rust: RUST_ENGINE_LABEL,
+  "rust-lossless": `${RUST_ENGINE_LABEL} (lossless)`,
   webp: "libwebp",
   "webp-fallback": "libwebp fallback",
   "avif-fallback": "libavif fallback",
