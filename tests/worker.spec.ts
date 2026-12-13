@@ -188,7 +188,22 @@ test.describe("compression worker (direct)", () => {
       const b: Blob = await new Promise((r) => c.toBlob((x) => r(x!), "image/png"));
       return Array.from(new Uint8Array(await b.arrayBuffer()));
     });
-    const apng = [...base.slice(0, 33), ...be32(8), ...text("acTL"), 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, ...base.slice(33)];
+    // A valid APNG needs correct CRCs and an fcTL control chunk; strict decoders reject anything less.
+    const crc32 = (data: number[]) => {
+      let c = ~0;
+      for (const byte of data) {
+        c ^= byte;
+        for (let k = 0; k < 8; k += 1) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+      }
+      return ~c >>> 0;
+    };
+    const chunk = (type: string, data: number[]) => {
+      const body = [...text(type), ...data];
+      return [...be32(data.length), ...body, ...be32(crc32(body))];
+    };
+    const acTL = chunk("acTL", [...be32(1), ...be32(0)]);
+    const fcTL = chunk("fcTL", [...be32(0), ...be32(64), ...be32(64), ...be32(0), ...be32(0), 0, 1, 0, 10, 0, 0]);
+    const apng = [...base.slice(0, 33), ...acTL, ...fcTL, ...base.slice(33)];
     const reply = await run(page, { kind: "bytes", bytes: apng }, { engine: "oxipng", type: "image/png" });
     expect(reply.success, reply.error).toBe(true);
     expect(reply.engineUsed).toBe("original-retained");
