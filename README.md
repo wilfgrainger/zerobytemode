@@ -84,4 +84,4 @@ Software in this repository is available under the [MIT licence](LICENSE). The Z
 
 The glass controls in `src/components/liquid-glass/` are copied unmodified from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) by Bilal Abdullah Gürşen (MIT licence, commit `ce60ac1`; see `src/components/liquid-glass/LICENSE`). Their behaviour layer comes from UI SDK (`@ui-sdk/core` and `@ui-sdk/react`, Apache-2.0, pinned to `0.1.0-beta.13`). The glass is drawn locally with WebGL2 from the page's own DOM; it makes no network requests and falls back to plain CSS when WebGL2 is unavailable or reduced motion is requested.
 
-The seven- and fourteen-segment readouts use DSEG7 Classic and DSEG14 Classic by keshikan (SIL Open Font License 1.1, version 0.46; see `src/app/fonts/DSEG-LICENSE.txt`). The fonts are bundled by the build and served from the site's own origin.
+The seven-segment readouts use DSEG7 Classic by keshikan (SIL Open Font License 1.1, version 0.46; see `src/app/fonts/DSEG-LICENSE.txt`). The font is bundled by the build and served from the site's own origin.

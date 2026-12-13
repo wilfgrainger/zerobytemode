@@ -5,17 +5,11 @@
    operating system cannot put light text on this page's light glass. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Seven- and fourteen-segment readout faces. DSEG by keshikan, SIL Open Font License 1.1
+/* Seven-segment readout face. DSEG7 by keshikan, SIL Open Font License 1.1
    (src/app/fonts/DSEG-LICENSE.txt). Bundled by the build: no other origin is contacted. */
 @font-face {
   font-family: "DSEG7";
   src: url("./fonts/DSEG7Classic-Bold.woff2") format("woff2");
-  font-weight: 700;
-  font-display: swap;
-}
-@font-face {
-  font-family: "DSEG14";
-  src: url("./fonts/DSEG14Classic-Bold.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
@@ -51,7 +45,6 @@
   --font-sans: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Roboto Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
   --font-seg: "DSEG7", ui-monospace, monospace;
-  --font-seg14: "DSEG14", ui-monospace, monospace;
 }
 
 /* Tailwind's preflight already sets border-box. Do not add unlayered `*` rules here: they
@@ -102,7 +95,7 @@ select:focus-visible,
   text-transform: uppercase;
 }
 
-/* The display: dark glass under the chassis, with unlit segments showing faintly behind lit ones. */
+/* The display: dark glass under the chassis, lit segments in the signal colour. */
 .lcd {
   background: var(--lcd);
   box-shadow:
@@ -111,7 +104,6 @@ select:focus-visible,
     0 1px 0 rgba(255, 255, 255, 0.7);
 }
 .seg {
-  position: relative;
   display: inline-block;
   font-family: var(--font-seg);
   font-weight: 700;
@@ -119,15 +111,6 @@ select:focus-visible,
   line-height: 1;
   white-space: nowrap;
   color: var(--signal);
-}
-.seg-ghost {
-  position: absolute;
-  inset: 0 0 auto auto;
-  color: rgba(255, 90, 31, 0.09);
-  pointer-events: none;
-}
-.seg-lit {
-  position: relative;
   text-shadow: 0 0 10px rgba(255, 90, 31, 0.35);
 }
 
@@ -251,4 +234,18 @@ select:focus-visible,
 }
 .batch-bar:not([data-glass-ready]) {
   background-color: rgba(20, 20, 18, 0.94);
+}
+
+/* While the transport bar is on screen, keep the end of the page and any focused control clear
+   of it. On phones the bar is fixed to the bottom (about 7rem tall when its buttons wrap). */
+html:has(.batch-bar) {
+  scroll-padding-bottom: 6.5rem;
+}
+@media (max-width: 1023.98px) {
+  html:has(.batch-bar) {
+    scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom));
+  }
+  body:has(.batch-bar) {
+    padding-bottom: calc(9rem + env(safe-area-inset-bottom));
+  }
 }

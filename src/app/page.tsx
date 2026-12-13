@@ -200,17 +200,13 @@ const Mark = () => (
   </svg>
 );
 
-/** A display readout: lit segments over the faint unlit ones, as on a real LCD. */
+/** A display readout: seven-segment digits and a unit. */
 function Readout({ label, value, unit, className = "text-[26px] sm:text-[28px]" }: { label: string; value: string; unit?: string; className?: string }) {
-  const ghost = value.replace(/[0-9-]/g, "8");
   return (
     <div className="min-w-0">
       <p className="silk text-[#a9a597]">{label}</p>
       <p className="mt-2 flex items-baseline gap-1.5">
-        <span className={`seg ${className}`}>
-          <span aria-hidden="true" className="seg-ghost">{ghost}</span>
-          <span className="seg-lit">{value}</span>
-        </span>
+        <span className={`seg ${className}`}>{value}</span>
         {unit && <span className="font-mono text-xs font-semibold text-[#a9a597]">{unit}</span>}
       </p>
     </div>
@@ -739,7 +735,7 @@ export default function Home() {
           : "LOADED";
 
   return (
-    <main className={`min-h-screen overflow-x-clip ${items.length ? "pb-44 lg:pb-0" : ""}`}>
+    <main className="min-h-screen overflow-x-clip">
       <div className="mx-auto max-w-[76rem] px-3 sm:px-6 lg:px-8">
         <header className="flex h-16 items-center justify-between gap-3 border-b border-ink">
           <a href="#compressor" className="flex min-h-11 min-w-0 items-center gap-3 rounded-[4px] pr-2">
@@ -783,7 +779,7 @@ export default function Home() {
                       aria-hidden="true"
                       className={`h-2 w-2 rounded-full ${machineState === "BUSY" ? "led-busy bg-signal" : machineState === "FAULT" ? "bg-[#e5484d]" : machineState === "DONE" ? "bg-[#2fbf71]" : "bg-signal"}`}
                     />
-                    <span className="font-seg14 text-base font-bold tracking-[0.04em] text-signal">{machineState}</span>
+                    <span className="font-mono text-sm font-bold tracking-[0.08em] text-signal">{machineState}</span>
                   </p>
                   <p className="silk text-right text-[#a9a597]">
                     Local session<span className="hidden sm:inline"> · No upload path</span>
@@ -921,7 +917,7 @@ export default function Home() {
                       return (
                         <li
                           key={item.id}
-                          className="queue-row grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] sm:gap-x-4"
+                          className="queue-row grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] sm:gap-x-4"
                         >
                           <button
                             type="button"
@@ -964,50 +960,34 @@ export default function Home() {
                             </p>
                           </div>
 
-                          <div className={`lcd min-w-[4.75rem] rounded-[4px] px-2 py-1.5 text-right ${hasOutput ? "" : "hidden sm:block"}`}>
-                            <span className="seg text-lg">
-                              <span aria-hidden="true" className="seg-ghost">{saved === null ? "88" : String(Math.abs(saved)).replace(/\d/g, "8")}</span>
-                              <span className="seg-lit">{saved === null ? "--" : String(Math.abs(saved))}</span>
-                            </span>
-                            <span className="ml-1 font-mono text-xs font-semibold text-[#a9a597]">
-                              {saved === null ? "%" : grew ? "% UP" : "% OFF"}
-                            </span>
-                          </div>
-
-                          {!hasOutput && (
-                            <button
-                              type="button"
-                              onClick={() => removeItem(item.id)}
-                              disabled={item.status === "processing"}
-                              className="grid h-11 w-11 place-items-center rounded-[4px] text-muted transition hover:bg-ink/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 sm:hidden"
-                              aria-label={`Remove ${item.file.name}`}
-                            >
-                              <CloseIcon />
-                            </button>
-                          )}
-
-                          <div
-                            className={`col-span-3 col-start-1 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto sm:flex ${hasOutput ? "flex" : "hidden"}`}
-                          >
-                            {item.status === "done" && (
+                          <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                            <div className={`lcd min-w-[4.75rem] rounded-[4px] px-2 py-1.5 text-right ${hasOutput ? "" : "hidden sm:block"}`}>
+                              <span className="seg text-lg">{saved === null ? "--" : String(Math.abs(saved))}</span>
+                              <span className="ml-1 font-mono text-xs font-semibold text-[#a9a597]">
+                                {saved === null ? "%" : grew ? "% UP" : "% OFF"}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              {item.status === "done" && (
+                                <button
+                                  type="button"
+                                  onClick={() => downloadItem(item)}
+                                  className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-[4px] border border-ink bg-[#f7f5ef] font-mono text-[13px] font-bold shadow-[inset_0_-2px_0_rgba(20,20,18,0.15)] transition hover:bg-ink hover:text-chassis sm:px-3.5"
+                                >
+                                  <DownloadIcon />
+                                  <span className="sr-only sm:not-sr-only">Download</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => downloadItem(item)}
-                                className="inline-flex min-h-11 items-center gap-2 rounded-[4px] border border-ink bg-[#f7f5ef] px-3.5 font-mono text-[13px] font-bold shadow-[inset_0_-2px_0_rgba(20,20,18,0.15)] transition hover:bg-ink hover:text-chassis"
+                                onClick={() => removeItem(item.id)}
+                                disabled={item.status === "processing"}
+                                className="grid h-11 w-11 place-items-center rounded-[4px] text-muted transition hover:bg-ink/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                                aria-label={`Remove ${item.file.name}`}
                               >
-                                <DownloadIcon />
-                                Download
+                                <CloseIcon />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => removeItem(item.id)}
-                              disabled={item.status === "processing"}
-                              className="grid h-11 w-11 place-items-center rounded-[4px] text-muted transition hover:bg-ink/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-                              aria-label={`Remove ${item.file.name}`}
-                            >
-                              <CloseIcon />
-                            </button>
+                            </div>
                           </div>
 
                           {grew && (
@@ -1109,10 +1089,7 @@ export default function Home() {
                     Quality
                   </label>
                   <output htmlFor="quality" className="lcd rounded-[4px] px-2.5 py-1.5">
-                    <span className="seg text-lg">
-                      <span aria-hidden="true" className="seg-ghost">888</span>
-                      <span className="seg-lit">{String(quality).padStart(3, "!")}</span>
-                    </span>
+                    <span className="seg text-lg">{String(quality).padStart(3, "!")}</span>
                   </output>
                 </div>
                 <GlassTabs
@@ -1254,10 +1231,7 @@ export default function Home() {
                   <p className="mt-2 flex items-baseline justify-between gap-3">
                     <span className="font-mono text-[13px] text-[#c9c6bb]">168,070 → 39,150 B</span>
                     <span className="whitespace-nowrap">
-                      <span className="seg text-[26px]">
-                        <span aria-hidden="true" className="seg-ghost">88</span>
-                        <span className="seg-lit">77</span>
-                      </span>
+                      <span className="seg text-[26px]">77</span>
                       <span className="ml-1 font-mono text-xs font-semibold text-[#a9a597]">% OFF</span>
                     </span>
                   </p>
