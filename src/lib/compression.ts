@@ -67,6 +67,7 @@ const ENGINE_LABELS: Record<string, string> = {
   oxipng: "OxiPNG",
   webp: "libwebp",
   "webp-fallback": "libwebp fallback",
+  "avif-fallback": "libavif fallback",
 };
 
 export function normaliseImageType(type: string, filename = ""): SupportedImageType | null {
@@ -128,18 +129,31 @@ export function outputExtension(type: string): string {
   return "bin";
 }
 
+const MAX_FILENAME_LENGTH = 120;
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+const IMAGE_EXTENSION = /\.(jpe?g|png|webp|avif)$/i;
+
 export function safeFilename(filename: string): string {
-  const cleaned = filename
-    .replace(/[\\/\u0000-\u001f\u007f]+/g, "-")
+  let cleaned = filename
+    // Path separators, control characters, Windows-reserved punctuation and bidi overrides
+    // (which can disguise a file extension).
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, "-")
     .replace(/\s+/g, " ")
     .replace(/^\.+|[. ]+$/g, "")
     .trim();
+  if (cleaned.length > MAX_FILENAME_LENGTH) {
+    const dot = cleaned.lastIndexOf(".");
+    const extension = dot > 0 && cleaned.length - dot <= 8 ? cleaned.slice(dot) : "";
+    cleaned = cleaned.slice(0, MAX_FILENAME_LENGTH - extension.length).trimEnd() + extension;
+  }
+  if (WINDOWS_RESERVED.test(cleaned)) cleaned = `_${cleaned}`;
   return cleaned || "image";
 }
 
 export function safeStem(filename: string): string {
   const cleaned = safeFilename(filename);
-  const stem = cleaned.replace(/\.[^.]+$/, "").replace(/[. ]+$/g, "");
+  // Only drop a real image extension so "v1.2" or "IMG.final" keep their full names.
+  const stem = cleaned.replace(IMAGE_EXTENSION, "").replace(/[. ]+$/g, "");
   return stem || "image";
 }
 

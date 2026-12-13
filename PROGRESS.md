@@ -83,3 +83,10 @@ Every push to `main` runs the complete validation suite and deploys the exact st
 ## Next highest-value action
 
 Complete the PR `#58` quality gate and independent review. Once explicitly approved, merge it to `main`, allow the existing GitHub Pages workflow to deploy the exact artifact, then verify the live compression journey at `zerobytemode.com`.
+
+## Compression core hardening (branch `wt/review`)
+
+- Worker flattens transparency onto white for JPEG output (was black), applies EXIF orientation explicitly, sniffs real format from magic bytes, rejects empty/HEIC/oversized (>100 MP, read from the header before decoding) files with clear errors, keeps animated PNG/WebP/AVIF originals, retains the original when a same-format re-encode (including via fallback) is not smaller, serialises jobs, and falls back to the bundled WebP/AVIF codec when the browser cannot encode them.
+- Filenames: Windows-reserved characters/device names, bidi overrides and over-long names are neutralised; only real image extensions are stripped from the stem.
+- Evidence: 43 Chromium tests (new `tests/worker.spec.ts` drives the worker directly, independent of UI selectors).
+- Remaining: `npm audit` reports a critical `next` advisory set (self-hosted/server features, not used by a static export) plus transitive highs; fixing needs a Next bump outside the pinned range.
