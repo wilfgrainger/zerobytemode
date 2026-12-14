@@ -5,19 +5,46 @@
    operating system cannot put light text on this page's light glass. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Seven-segment readout face. DSEG7 by keshikan, SIL Open Font License 1.1
+   (src/app/fonts/DSEG-LICENSE.txt). Bundled by the build: no other origin is contacted. */
+@font-face {
+  font-family: "DSEG7";
+  src: url("./fonts/DSEG7Classic-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* One chassis, one signal colour.
+   chassis  #e7e4dc  warm off-white device surface
+   ink      #141412  text, keycaps, display glass
+   muted    #57544c  secondary text (6.0:1 on the chassis)
+   signal   #ff5a1f  safety orange: primary action, focus, progress and lit segments */
 :root {
   color-scheme: light;
-  --background: #f5f3ff;
-  --foreground: #0f172a;
-  --accent: #6d28d9;
+  --chassis: #e7e4dc;
+  --panel: #efede6;
+  --ink: #141412;
+  --muted: #57544c;
+  --hairline: rgba(20, 20, 18, 0.16);
+  --signal: #ff5a1f;
+  --lcd: #161613;
+  --background: var(--chassis);
+  --foreground: var(--ink);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-accent: var(--accent);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable", "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --color-chassis: var(--chassis);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-hairline: var(--hairline);
+  --color-signal: var(--signal);
+  --color-lcd: var(--lcd);
+  --font-sans: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Roboto Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --font-seg: "DSEG7", ui-monospace, monospace;
 }
 
 /* Tailwind's preflight already sets border-box. Do not add unlayered `*` rules here: they
@@ -25,29 +52,17 @@
 
 html {
   scroll-behavior: smooth;
-  background: var(--background);
+  background: var(--chassis);
 }
 
-/* The backdrop the glass bends: soft colour fields plus a faint grid, all plain gradients
-   (the glass engine reads linear and radial gradients, not CSS filters). */
 body {
   margin: 0;
   min-height: 100vh;
-  color: var(--foreground);
+  color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  background-color: var(--background);
-  background-image:
-    linear-gradient(rgba(76, 29, 149, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(76, 29, 149, 0.045) 1px, transparent 1px),
-    radial-gradient(52rem 38rem at 8% -6%, rgba(196, 181, 253, 0.95), rgba(196, 181, 253, 0) 70%),
-    radial-gradient(44rem 34rem at 96% 4%, rgba(165, 243, 252, 0.9), rgba(165, 243, 252, 0) 70%),
-    radial-gradient(46rem 40rem at 88% 58%, rgba(251, 207, 232, 0.85), rgba(251, 207, 232, 0) 70%),
-    radial-gradient(42rem 36rem at 4% 70%, rgba(254, 240, 138, 0.6), rgba(254, 240, 138, 0) 70%),
-    radial-gradient(50rem 40rem at 50% 100%, rgba(199, 210, 254, 0.9), rgba(199, 210, 254, 0) 70%);
-  background-size: 40px 40px, 40px 40px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
-  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background: var(--chassis);
 }
 
 a,
@@ -63,66 +78,76 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 [role="radio"]:focus-visible {
-  outline: 3px solid #6d28d9;
+  outline: 3px solid var(--signal);
 }
 
 ::selection {
-  background: rgba(109, 40, 217, 0.2);
+  background: rgba(255, 90, 31, 0.28);
 }
 
-.brand-mark {
-  background: linear-gradient(140deg, #4c1d95 0%, #7c3aed 48%, #0891b2 100%);
+/* Silkscreen: the small printed labels on the chassis. */
+.silk {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.hero-gradient {
-  background: linear-gradient(100deg, #5b21b6 0%, #7c3aed 35%, #be185d 70%, #0e7490 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+/* The display: dark glass under the chassis, lit segments in the signal colour. */
+.lcd {
+  background: var(--lcd);
+  box-shadow:
+    inset 0 2px 0 rgba(0, 0, 0, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.seg {
+  display: inline-block;
+  font-family: var(--font-seg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--signal);
+  text-shadow: 0 0 10px rgba(255, 90, 31, 0.35);
 }
 
-/* Hard-edged colour behind the hero card, so its rim has something to bend. */
-.orb-violet {
-  background: radial-gradient(circle at 30% 30%, #a78bfa, #6d28d9);
+/* Crop marks at the corners of the input well. */
+.crop {
+  background:
+    linear-gradient(var(--ink), var(--ink)) top left / 14px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) top left / 2px 14px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) top right / 14px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) top right / 2px 14px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom left / 14px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom left / 2px 14px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom right / 14px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom right / 2px 14px no-repeat;
 }
-.orb-cyan {
-  background: radial-gradient(circle at 30% 30%, #67e8f9, #0891b2);
-}
-.orb-pink {
-  background: radial-gradient(circle at 30% 30%, #f9a8d4, #db2777);
-}
-
-.drop-icon {
-  background: linear-gradient(140deg, #6d28d9, #8b5cf6 55%, #0891b2);
-}
-
-.drop-zone[data-dragging] .drop-icon {
-  transform: translateY(-4px) scale(1.04);
+.drop-zone[data-dragging] {
+  background-color: rgba(255, 90, 31, 0.08);
 }
 
-.progress-fill {
-  background: linear-gradient(90deg, #7c3aed, #0891b2);
-}
-
-.results-banner {
-  background: linear-gradient(120deg, #065f46 0%, #047857 50%, #0e7490 100%);
-}
-.results-banner[data-grew] {
-  background: linear-gradient(120deg, #7c2d12 0%, #9a3412 55%, #92400e 100%);
+/* A colour-coded strip under the keycaps, so the glass has colour to bend. */
+.keybed {
+  background:
+    linear-gradient(90deg, var(--signal) 0 33.4%, var(--ink) 33.4% 66.7%, #9c9789 66.7% 100%) bottom / 100% 6px no-repeat;
 }
 
 .checkerboard > figure {
-  background-color: #f1f5f9;
+  background-color: #f4f2ec;
   background-image:
-    linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
-    linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
-    linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
-  background-size: 20px 20px;
-  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    linear-gradient(45deg, #dedad0 25%, transparent 25%),
+    linear-gradient(-45deg, #dedad0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #dedad0 75%),
+    linear-gradient(-45deg, transparent 75%, #dedad0 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
-/* Quality slider: a native range (keyboard, forms and tests keep working) with a 44px target. */
+/* Quality fader: a native range (keyboard, forms and tests keep working) with a 44px target. */
 .zbm-range {
   -webkit-appearance: none;
   appearance: none;
@@ -134,48 +159,53 @@ select:focus-visible,
 }
 .zbm-range:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: 0.55;
 }
 .zbm-range::-webkit-slider-runnable-track {
-  height: 8px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #7c3aed, #0891b2) 0 / var(--fill, 50%) 100% no-repeat, rgba(15, 23, 42, 0.12);
+  height: 6px;
+  border-radius: 1px;
+  background: linear-gradient(var(--signal), var(--signal)) 0 / var(--fill, 50%) 100% no-repeat, rgba(20, 20, 18, 0.18);
 }
 .zbm-range::-moz-range-track {
-  height: 8px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.12);
+  height: 6px;
+  border-radius: 1px;
+  background: rgba(20, 20, 18, 0.18);
 }
 .zbm-range::-moz-range-progress {
-  height: 8px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #7c3aed, #0891b2);
+  height: 6px;
+  border-radius: 1px;
+  background: var(--signal);
 }
 .zbm-range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  margin-top: -10px;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(46, 16, 101, 0.25), inset 0 1px 0 #fff;
-  transition: transform 150ms ease;
+  margin-top: -13px;
+  width: 20px;
+  height: 32px;
+  border-radius: 3px;
+  border: 1px solid #000;
+  background: linear-gradient(#2a2a26, #141412) padding-box;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -14px 0 -13px var(--signal), 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 .zbm-range::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(46, 16, 101, 0.25);
-}
-.zbm-range:active::-webkit-slider-thumb {
-  transform: scale(1.12);
+  width: 20px;
+  height: 32px;
+  border-radius: 3px;
+  border: 1px solid #000;
+  background: #141412;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 .zbm-range:focus-visible {
   outline-offset: 0;
-  border-radius: 12px;
+  border-radius: 4px;
+}
+
+@keyframes zbm-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.led-busy {
+  animation: zbm-blink 0.9s steps(1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -186,5 +216,36 @@ select:focus-visible,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Glass keycaps and the transport bar. These are unlayered, so they beat the kit's fallback
+   utilities: the colour shows before the glass draws and stays without WebGL2. Once the glass
+   is ready the kit clears the host background and draws the same colour as glass. */
+.key-signal {
+  color: var(--ink);
+}
+.key-signal:not([data-glass-ready]) {
+  background-color: var(--signal);
+  border-color: rgba(20, 20, 18, 0.4);
+}
+.batch-bar {
+  color: #f3f1ea;
+}
+.batch-bar:not([data-glass-ready]) {
+  background-color: rgba(20, 20, 18, 0.94);
+}
+
+/* While the transport bar is on screen, keep the end of the page and any focused control clear
+   of it. On phones the bar is fixed to the bottom (about 7rem tall when its buttons wrap). */
+html:has(.batch-bar) {
+  scroll-padding-bottom: 6.5rem;
+}
+@media (max-width: 1023.98px) {
+  html:has(.batch-bar) {
+    scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom));
+  }
+  body:has(.batch-bar) {
+    padding-bottom: calc(9rem + env(safe-area-inset-bottom));
   }
 }

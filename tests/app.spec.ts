@@ -14,11 +14,9 @@ test.describe("ZeroByteMode open local edition", () => {
 
   test("publishes one complete open edition", async ({ page }) => {
     await expect(page).toHaveTitle(/Open-source local image compressor/);
-    await expect(page.getByRole("heading", { name: /Serious image compression/ })).toBeVisible();
-    await expect(page.getByText("No account. No paywall.")).toBeVisible();
-    await expect(page.getByText("All unlocked")).toBeVisible();
-    await expect(page.getByText("Paid tier")).toBeVisible();
-    await expect(page.getByText("None", { exact: true })).toHaveCount(3);
+    await expect(page.getByRole("heading", { level: 1, name: /Compress images/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Private by design" })).toBeVisible();
+    await expect(page.getByText(/No account\. No paywall\. All unlocked/)).toBeVisible();
 
     await expect(page.getByText(/Go Pro|Upgrade|Billing|Sign in/i)).toHaveCount(0);
     await expect(page.locator('input[type="email"], input[type="password"]')).toHaveCount(0);
@@ -49,6 +47,7 @@ test.describe("ZeroByteMode open local edition", () => {
     await expect(engine).toBeEnabled();
     await expect(engine.locator("option")).toHaveText([
       "Auto-pilot",
+      "ZeroByte Rust engine",
       "MozJPEG",
       "OxiPNG",
       "libwebp",

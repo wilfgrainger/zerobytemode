@@ -23,11 +23,29 @@ flowchart LR
 
 All image bytes remain inside the browser process. The page passes `File` objects to `src/app/compressor.worker.ts`. The browser Web Worker selects or runs one of:
 
+- the ZeroByte Rust engine (`engine/`, see below) for PNG;
 - MozJPEG through `@jsquash/jpeg`;
 - OxiPNG through `@jsquash/oxipng`;
 - libwebp through `@jsquash/webp`;
 - libavif through `@jsquash/avif`;
 - the browser's native canvas encoder as a fallback.
+
+## ZeroByte Rust engine
+
+`engine/` is a first-party Rust crate compiled to WebAssembly (`wasm32-unknown-unknown`, wasm-bindgen `web` target, then binaryen `wasm-opt -O3`). `npm run build:engine` writes the generated module to `src/engine-wasm/`; webpack emits its `.wasm` as a hashed same-origin asset under `/_next/static/media/`, so it loads under the existing `connect-src 'self'` and `'wasm-unsafe-eval'` CSP. The generated files are not committed: both CI jobs install the pinned toolchain (`engine/rust-toolchain.toml`) and the checksum-verified wasm-bindgen release, run `cargo test`, and build the engine from source.
+
+The browser still decodes images (createImageBitmap and OffscreenCanvas). The worker passes RGBA bytes, width, height and quality to the engine, which returns a complete PNG:
+
+- `compressPng`: palette quantisation to at most 256 colours (16 at the lowest quality) with the exoquant quantiser and k-means refinement, Floyd–Steinberg dithering on fully opaque images, one exact transparent entry for fully transparent pixels, opaque pixels kept opaque, then the smallest bit depth, a filter-strategy search and maximum-effort zlib (miniz_oxide). Images with 256 colours or fewer are stored exactly. Quality 95 and above is lossless.
+- `optimisePngLossless`: colour-type reduction (greyscale, dropped alpha, exact palette) with the same filter search.
+
+It runs on one thread, uses no SharedArrayBuffer (GitHub Pages cannot send COOP/COEP headers), contains no C code and has no network, filesystem or browser-API bindings; `npm run repo:check` enforces this and the dependency allowlist.
+
+Auto-pilot with PNG output runs the Rust engine and lossless OxiPNG on the same decoded pixels and keeps the Rust PNG only if it is exact and smaller, or at most 85% of the OxiPNG size with a PSNR of at least `20 + 10 × quality` dB (`src/lib/rust-engine.ts`). At quality 95 and above it does not quantise. The worker reports which engine produced the result and what it was compared with.
+
+Licences: the engine is MIT. Its runtime dependencies are exoquant (MIT), miniz_oxide (MIT/Zlib/Apache-2.0), crc32fast and wasm-bindgen (MIT/Apache-2.0). libimagequant (`imagequant`) was not used: it is GPL-3.0-or-later (or commercial), so shipping it would place the distributed application under the GPL, which this MIT repository does not do. quantette (MIT/Apache-2.0) was not used because it does not handle alpha. oxipng was not used inside the engine because it requires libdeflate, which is C. AVIF stays on libavif: in Node, rav1e via ravif (1.3 MB WASM) took 8.1 s for a 1920×1080 image at speed 6 against 2.4 s for the bundled libavif.
+
+## Output
 
 The browser Web Worker returns a `Blob`. The main thread creates an in-memory object URL for preview and download. ZIP archives are assembled locally with JSZip.
 
@@ -39,7 +57,7 @@ GitHub Pages receives ordinary requests for the static HTML, JavaScript, CSS, im
 
 ## Interface
 
-The page uses Liquid Glass UI components (vendored unmodified in `src/components/liquid-glass/`) with UI SDK for their keyboard and ARIA behaviour. One shared WebGL2 context draws every glass surface from a local snapshot of the page's own DOM; it makes no network request. Without WebGL2, or with reduced motion, the controls keep a plain CSS look.
+The page uses Liquid Glass UI components (vendored unmodified in `src/components/liquid-glass/`) with UI SDK for their keyboard and ARIA behaviour. One shared WebGL2 context draws every glass surface from a local snapshot of the page's own DOM; it makes no network request. Without WebGL2, or with reduced motion, the controls keep a plain CSS look. The glass is limited to the keycaps (Choose images, Compress batch, Download ZIP), the quality preset selector and the batch transport bar, which floats over the queue thumbnails; queue rows are plain CSS. Readout digits use the bundled DSEG fonts (`src/app/fonts/`).
 
 ## Browser security controls
 

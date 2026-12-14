@@ -1,6 +1,6 @@
 # ZeroByteMode progress
 
-Updated: 2 August 2026
+Updated: 13 December 2026
 
 ## Current release
 
@@ -23,6 +23,19 @@ ZeroByteMode is one complete open-source image compressor that runs locally in t
 - Image content, filenames and generated files are not sent to an application service.
 - `public/CNAME` is the custom-domain source and `out/` is the deployable application unit.
 - No Worker runtime, Wrangler configuration, backend, API or remote processing service is part of the product.
+
+## Retro hardware redesign (branch `claude/bold-redesign-1797196744560`)
+
+- Owner verdict on the previous look: "weak", then "AI sloppy". The page is now a retro-modern device panel: warm off-white chassis, ink hairlines, one safety-orange signal colour, monospace silkscreen labels and a dark LCD with DSEG seven-segment readouts (IN, OUT, SAVED %, TIME ms).
+- Tool first: on a 390×844 phone the headline, the readout and the Choose images keycap are above the fold (keycap bottom at about 590px). Filler hero card, slogan headline, stat grid and "how it works" cards are gone; privacy proof is a short footer section.
+- Liquid Glass is used only where there is something behind it: the orange Choose images keycap (clear glass with `--glass-tint`), the quality preset selector and a smoked transport bar (Compress batch, Download ZIP, Clear) that floats over the queue thumbnails, fixed at the bottom on phones and sticky on desktop. Queue rows stay plain CSS.
+- Engine module (full-width band on desktop): the ZeroByte Rust engine is the headline, with its description and six test-backed facts from `src/lib/rust-engine.ts`, the measured benchmark as an LCD figure (quality 82, synthetic 1280×720 photo-like fixture: 446,755 B against lossless OxiPNG's 1,425,524 B, 3.2× smaller at 34.3 dB, labelled as lossy against lossless), and a codec plate (Rust: ZeroByte engine, OxiPNG; C: MozJPEG, libwebp, libavif; JS: browser fallback) that lights the codecs used in the session. The engine picker renders `ENGINE_CHOICES`; result rows show a Rust/C engine tag and, for Rust encodes, palette size, PSNR and what Auto-pilot compared against.
+- Per-file elapsed time is measured in the page (UI readout only); compression logic is unchanged.
+- DSEG7 Classic Bold (OFL 1.1) is bundled from `src/app/fonts/` through the CSS build, so basePath builds work and no other origin is contacted.
+- New mark (seven-segment "ZB" with an orange point), favicon, PWA icons, og-image and `#e7e4dc` theme colour.
+- Evidence: `npm run repo:check`, lint (one existing warning in `playwright.local.config.ts`), typecheck, build, and Playwright 44 of 44 passed. A pixel-based contrast audit (text hidden, background sampled from the rendered page including over the glass) found no text under WCAG AA at 360, 390 and 1440px across empty and results states; no text under 12px, no target under 44px, no horizontal overflow at 360px.
+- Risks: the glass needs WebGL2 (CSS fallbacks keep the same colours); the transport bar covers the bottom of the page on phones, so the page reserves bottom padding while a queue exists.
+- Next: benchmark the Rust engine on a set of real, licence-clear photographs and replace the synthetic figure on the page with those numbers.
 
 ## Liquid Glass interface candidate (branch `wt/ui`)
 
@@ -102,3 +115,29 @@ Complete the PR `#58` quality gate and independent review. Once explicitly appro
 - Filenames: Windows-reserved characters/device names, bidi overrides and over-long names are neutralised; only real image extensions are stripped from the stem.
 - Evidence: 43 Chromium tests (new `tests/worker.spec.ts` drives the worker directly, independent of UI selectors).
 - Remaining: `npm audit` reports a critical `next` advisory set (self-hosted/server features, not used by a static export) plus transitive highs; fixing needs a Next bump outside the pinned range.
+
+## ZeroByte Rust engine (branch `claude/rust-engine-1797196991`)
+
+- New first-party crate `engine/` (MIT), compiled to WebAssembly and exposed to the worker as engine id `rust` ("ZeroByte Rust engine"). API: RGBA bytes + width + height + quality → complete PNG plus palette size, PSNR and an exact/lossy flag. Decoding stays with createImageBitmap/OffscreenCanvas.
+- Lossy PNG: exoquant palette (≤256 colours; 16 at quality 1) refined with k-means, Floyd–Steinberg dithering on opaque images only, one exact transparent entry, opaque pixels never mapped to translucent entries, smallest bit depth, filter-strategy search, miniz_oxide level-10 zlib. ≤256-colour images are stored exactly; quality ≥95 is lossless.
+- Licence decision: `imagequant` is GPL-3.0-or-later/commercial and would make the shipped app GPL, so it is not used; `quantette` has no alpha support; `oxipng` needs libdeflate (C), so the engine has its own pure-Rust PNG writer and OxiPNG stays available through `@jsquash/oxipng`. All engine runtime dependencies are MIT/Apache/Zlib.
+- AVIF stays on libavif: ravif/rav1e compiled to 1.3 MB WASM and took 8.1 s for 1920×1080 at speed 6 in Node, against 2.4 s for the bundled libavif.
+- WASM: 183,036 B from wasm-bindgen → 149,609 B after `wasm-opt -O3` → 70,230 B gzip. Single-threaded, no SharedArrayBuffer.
+- Auto-pilot PNG output encodes with Rust and lossless OxiPNG from the same pixels and keeps the Rust PNG only when exact and smaller, or ≤85% of the OxiPNG size with PSNR ≥ `20 + 10 × quality` dB. The worker reports `engineUsed` (`rust`, `rust-lossless`, `oxipng`, `oxipng-fallback`) and `engineDetail` (colours, PSNR, comparison, kept).
+- Build: `npm run build:engine` (cargo → wasm-bindgen 0.2.130 → binaryen 132 `wasm-opt`). Output in `src/engine-wasm/` is generated, not committed; both CI jobs install Rust 1.97.0 and the checksum-verified wasm-bindgen release and build it from source. Two local builds with different wasm-bindgen binaries produced byte-identical WASM.
+- Evidence: 9 Rust unit tests (`cd engine && cargo test --release`), 9 new Playwright tests in `tests/rust-engine.spec.ts`; full suite 53 of 53 passed; repo check, lint, typecheck, static export, `git diff --check` and `npm audit --audit-level=high` clean.
+
+Benchmark (Chromium, worker round-trip after a warm-up per engine, quality 82; synthetic deterministic fixtures drawn in `tests/rust-engine.spec.ts`; PSNR over premultiplied RGB + alpha):
+
+| Fixture | Input PNG | Rust lossy PNG | OxiPNG lossless | MozJPEG |
+| --- | ---: | ---: | ---: | ---: |
+| Photo-like 480×320 | 344,766 B | 84,623 B, 546 ms, 34.1 dB | 238,624 B, 269 ms | 9,633 B, 33 ms, 39.3 dB |
+| Photo-like 1280×720 | 2,058,407 B | 446,755 B, 967 ms, 34.3 dB | 1,425,524 B, 1,395 ms | 36,403 B, 116 ms, 39.3 dB |
+| Graphic 320×240 | 99,621 B | 31,063 B, 83 ms, 32.9 dB | 36,160 B, 406 ms | 16,913 B, 23 ms, 34.4 dB |
+| Transparent 640×480 | 637,594 B | 66,346 B, 752 ms, 31.6 dB | 553,986 B, 745 ms | 21,187 B, 47 ms, 7.9 dB (no alpha) |
+
+Reading: for PNG output the Rust engine is 2.8–8.4× smaller than lossless OxiPNG on photo-like and transparent images. JPEG remains far smaller for opaque photographs, and Auto-pilot keeps OxiPNG for the graphic fixture because the Rust PNG is only 14% smaller.
+
+Remaining risks: exoquant 0.2.0 was last released in 2017 (pinned, small, no dependencies); fixtures are synthetic, not real photographs; the page (being redesigned separately) does not yet list the engine, so `engines.spec.ts` cannot drive it through the UI; third-party licence notices for the bundled WASM codecs, including the engine's dependencies, are not yet shipped with the static site.
+
+Next highest-value action: render `ENGINE_CHOICES` and the Rust engine facts on the redesigned page, add a `rust` row to the `engines.spec.ts` UI matrix, then benchmark on a set of real, licence-clear photographs.

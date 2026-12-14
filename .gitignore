@@ -7,6 +7,10 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 
+# Generated Rust engine (built by `npm run build:engine`, never committed)
+src/engine-wasm/
+engine/target/
+
 # Tests and coverage
 coverage/
 playwright-report/

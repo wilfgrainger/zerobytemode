@@ -1,15 +1,5 @@
-
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%">
-  <defs>
-    <linearGradient id="text-gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#a855f7" />
-      <stop offset="50%" stop-color="#ec4899" />
-      <stop offset="100%" stop-color="#ea580c" />
-    </linearGradient>
-  </defs>
-  <rect width="200" height="200" rx="45" fill="#ffffff" />
-  <circle cx="100" cy="100" r="90" fill="#f8fafc" stroke="#f1f5f9" stroke-width="4" />
-  <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="24" fill="url(#text-gradient)" letter-spacing="-1">
-    ZeroByteMode
-  </text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="180" height="180">
+  <rect width="32" height="32" rx="0" fill="#141412"/>
+  <g fill="#efede6"><g transform="translate(4.5 7)"><rect x="1.6" y="0" width="6.8" height="2.4" rx="1.1"/><rect x="7.6" y="1.6" width="2.4" height="6.6" rx="1.1"/><rect x="7.6" y="9.8" width="2.4" height="6.6" rx="1.1" opacity="0.12"/><rect x="1.6" y="15.6" width="6.8" height="2.4" rx="1.1"/><rect x="0" y="9.8" width="2.4" height="6.6" rx="1.1"/><rect x="0" y="1.6" width="2.4" height="6.6" rx="1.1" opacity="0.12"/><rect x="1.6" y="7.8" width="6.8" height="2.4" rx="1.1"/></g><g transform="translate(16.5 7)"><rect x="1.6" y="0" width="6.8" height="2.4" rx="1.1" opacity="0.12"/><rect x="7.6" y="1.6" width="2.4" height="6.6" rx="1.1" opacity="0.12"/><rect x="7.6" y="9.8" width="2.4" height="6.6" rx="1.1"/><rect x="1.6" y="15.6" width="6.8" height="2.4" rx="1.1"/><rect x="0" y="9.8" width="2.4" height="6.6" rx="1.1"/><rect x="0" y="1.6" width="2.4" height="6.6" rx="1.1"/><rect x="1.6" y="7.8" width="6.8" height="2.4" rx="1.1"/></g></g>
+  <rect x="27.6" y="22.6" width="2.4" height="2.4" rx="1.2" fill="#ff5a1f"/>
 </svg>

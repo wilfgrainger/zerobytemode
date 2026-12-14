@@ -10,6 +10,14 @@ on:
 permissions:
   contents: read
 
+env:
+  # The Rust engine (engine/) is built from source in every job. Keep these equal to
+  # engine/rust-toolchain.toml and the wasm-bindgen version in engine/Cargo.lock
+  # (npm run repo:check enforces it).
+  RUST_TOOLCHAIN: "1.97.0"
+  WASM_BINDGEN_VERSION: "0.2.130"
+  WASM_BINDGEN_SHA256: "9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f"
+
 concurrency:
   group: validate-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -37,6 +45,26 @@ jobs:
 
       - name: Audit high severity dependencies
         run: npm audit --audit-level=high
+
+      - name: Install pinned Rust toolchain and wasm-bindgen
+        shell: bash
+        run: |
+          rustup toolchain install "${RUST_TOOLCHAIN}" --profile minimal --target wasm32-unknown-unknown
+          archive="wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/${archive}.tar.gz" \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/${archive}.tar.gz"
+          echo "${WASM_BINDGEN_SHA256}  ${RUNNER_TEMP}/${archive}.tar.gz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/${archive}.tar.gz" -C "${RUNNER_TEMP}"
+          mkdir -p "${HOME}/.local/bin"
+          install -m 0755 "${RUNNER_TEMP}/${archive}/wasm-bindgen" "${HOME}/.local/bin/wasm-bindgen"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Test Rust engine
+        working-directory: engine
+        run: cargo test --release --locked
+
+      - name: Build Rust engine to WebAssembly
+        run: npm run build:engine
 
       - name: Validate repository architecture
         run: npm run repo:check
@@ -92,6 +120,7 @@ jobs:
           grep -q "\"runNumber\":\"${GITHUB_RUN_NUMBER}\"" out/release.json
           grep -q '"imageUploads":false' out/release.json
           ! grep -Eqi "checkout|billing|magic link|stripe" out/index.html
+          compgen -G "out/_next/static/media/zbm_engine_bg.*.wasm" > /dev/null
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
@@ -144,6 +173,22 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Install pinned Rust toolchain and wasm-bindgen
+        shell: bash
+        run: |
+          rustup toolchain install "${RUST_TOOLCHAIN}" --profile minimal --target wasm32-unknown-unknown
+          archive="wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/${archive}.tar.gz" \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/${archive}.tar.gz"
+          echo "${WASM_BINDGEN_SHA256}  ${RUNNER_TEMP}/${archive}.tar.gz" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/${archive}.tar.gz" -C "${RUNNER_TEMP}"
+          mkdir -p "${HOME}/.local/bin"
+          install -m 0755 "${RUNNER_TEMP}/${archive}/wasm-bindgen" "${HOME}/.local/bin/wasm-bindgen"
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Build Rust engine to WebAssembly
+        run: npm run build:engine
+
       - name: Prepare release provenance
         shell: bash
         run: |
@@ -178,6 +223,7 @@ jobs:
           grep -q "\"runNumber\":\"${GITHUB_RUN_NUMBER}\"" out/release.json
           grep -q '"imageUploads":false' out/release.json
           ! grep -Eqi "checkout|billing|magic link|stripe" out/index.html
+          compgen -G "out/_next/static/media/zbm_engine_bg.*.wasm" > /dev/null
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v4

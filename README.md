@@ -7,7 +7,8 @@ ZeroByteMode batch-compresses JPEG, PNG, WebP and AVIF files directly in a moder
 ## What everyone gets
 
 - Unlimited local batch queues, bounded only by the device's available memory.
-- Auto-pilot compression plus MozJPEG, OxiPNG, libwebp, libavif and browser-native engines.
+- Auto-pilot compression plus the ZeroByte Rust engine, MozJPEG, OxiPNG, libwebp, libavif and browser-native engines.
+- The ZeroByte Rust engine: our own lossy PNG compressor (palette quantisation to at most 256 colours, transparency kept), written in Rust and compiled to WebAssembly from `engine/`.
 - Output quality and format controls captured consistently for each batch.
 - Clear unsupported-file errors, truthful encoder and fallback reporting, and honest size results.
 - Individual downloads, keyboard-accessible visual comparison and collision-safe ZIP export.
@@ -25,7 +26,7 @@ Local images
 Browser File API
     │
     ▼
-Web Worker ──> @jsquash WASM codec
+Web Worker ──> ZeroByte Rust engine or @jsquash WASM codec
     │
     ▼
 In-memory Blob ──> preview / download / ZIP
@@ -35,10 +36,12 @@ The application may be hosted anywhere capable of serving static files. Hosting 
 
 ## Local development
 
-Use Node.js 22 and npm.
+Use Node.js 22 and npm. Building the app also needs the ZeroByte Rust engine, compiled from `engine/`: install [rustup](https://rustup.rs) (the toolchain in `engine/rust-toolchain.toml`, with the `wasm32-unknown-unknown` target, is selected automatically) and the matching `wasm-bindgen` CLI.
 
 ```bash
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
 npm ci
+npm run build:engine   # engine/ → src/engine-wasm/ (generated, not committed)
 npm run dev
 ```
 
@@ -61,6 +64,9 @@ npm run build
 src/app/page.tsx              Browser UI and local batch queue
 src/app/compressor.worker.ts  Local Web Worker and WASM codecs
 src/lib/compression.ts        File validation, batch decisions and safe output names
+src/lib/rust-engine.ts        Rust engine labels, facts and the Auto-pilot PNG rule
+engine/                       ZeroByte Rust engine (Rust crate, built to WebAssembly)
+scripts/build-engine.mjs      cargo → wasm-bindgen → wasm-opt build for engine/
 public/                       Static brand and application assets
 tests/                        Browser, codec and local-boundary checks
 docs/                         Architecture and product requirements
@@ -83,3 +89,5 @@ Software in this repository is available under the [MIT licence](LICENSE). The Z
 ## Credits
 
 The glass controls in `src/components/liquid-glass/` are copied unmodified from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) by Bilal Abdullah Gürşen (MIT licence, commit `ce60ac1`; see `src/components/liquid-glass/LICENSE`). Their behaviour layer comes from UI SDK (`@ui-sdk/core` and `@ui-sdk/react`, Apache-2.0, pinned to `0.1.0-beta.13`). The glass is drawn locally with WebGL2 from the page's own DOM; it makes no network requests and falls back to plain CSS when WebGL2 is unavailable or reduced motion is requested.
+
+The seven-segment readouts use DSEG7 Classic by keshikan (SIL Open Font License 1.1, version 0.46; see `src/app/fonts/DSEG-LICENSE.txt`). The font is bundled by the build and served from the site's own origin.

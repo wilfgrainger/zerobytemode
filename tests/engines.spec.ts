@@ -45,7 +45,7 @@ type CompressionResult = {
 };
 
 type CompressionOptions = {
-  engine: "autopilot" | "browser" | "mozjpeg" | "oxipng" | "webp" | "avif";
+  engine: "autopilot" | "browser" | "mozjpeg" | "oxipng" | "webp" | "avif" | "rust";
   format: "auto" | "image/jpeg" | "image/png" | "image/webp" | "image/avif";
   quality?: number;
 };
@@ -303,8 +303,16 @@ const explicitEngines: Array<{
   engine: CompressionOptions["engine"];
   format: CompressionOptions["format"];
   expectedType: string;
-  expectedEngine: string;
+  expectedEngine: string | string[];
 }> = [
+  {
+    label: "ZeroByte Rust engine",
+    engine: "rust",
+    format: "image/png",
+    expectedType: "image/png",
+    // A fixture with 256 colours or fewer is stored exactly and reported as rust-lossless.
+    expectedEngine: ["rust", "rust-lossless"],
+  },
   {
     label: "MozJPEG",
     engine: "mozjpeg",
@@ -361,7 +369,7 @@ test.describe("local compression engine and format matrix", () => {
       });
 
       expectValidFormat(result, engineCase.expectedType);
-      expect(result.engineUsed).toBe(engineCase.expectedEngine);
+      expect([engineCase.expectedEngine].flat()).toContain(result.engineUsed);
       if (engineCase.engine === "oxipng") expect(result.outputSize).toBeLessThan(result.inputSize);
     });
   }
@@ -372,12 +380,13 @@ test.describe("local compression engine and format matrix", () => {
     const cases: Array<{
       fixture: ImageFixture;
       expectedType: string;
-      expectedEngine: string;
+      expectedEngine: string | string[];
     }> = [
       {
         fixture: await makeCanvasFixture(page, "image/png", "auto-source.png", 1, 64 * 1024),
         expectedType: "image/png",
-        expectedEngine: "oxipng",
+        // PNG Auto-pilot compares the Rust palette encoder with lossless OxiPNG and keeps one.
+        expectedEngine: ["oxipng", "rust", "rust-lossless"],
       },
       {
         fixture: await makeCanvasFixture(page, "image/jpeg", "auto-source.jpg", 1, 64 * 1024),
@@ -398,7 +407,7 @@ test.describe("local compression engine and format matrix", () => {
         quality: 82,
       });
       expectValidFormat(result, autoCase.expectedType);
-      expect(result.engineUsed).toBe(autoCase.expectedEngine);
+      expect([autoCase.expectedEngine].flat()).toContain(result.engineUsed);
       expect(result.outputSize).toBeLessThan(result.inputSize);
       await clearQueue(page);
     }

@@ -15,13 +15,14 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "preview": "node scripts/serve-static.mjs",
+    "build:engine": "node scripts/build-engine.mjs",
     "repo:check": "node scripts/validate-repository.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && playwright test",
     "test:browser": "playwright test",
-    "test:codecs": "npm run build && playwright test tests/engines.spec.ts",
-    "check": "npm run repo:check && npm run lint && npm run typecheck && npm run build && npm run test:browser"
+    "test:codecs": "npm run build && playwright test tests/engines.spec.ts tests/rust-engine.spec.ts",
+    "check": "npm run build:engine && npm run repo:check && npm run lint && npm run typecheck && npm run build && npm run test:browser"
   },
   "dependencies": {
     "@jsquash/avif": "^2.1.1",
@@ -41,6 +42,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "binaryen": "132.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
