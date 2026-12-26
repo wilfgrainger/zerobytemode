@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
 import { loadCodecs, loadDecoders } from "./codecs.mjs";
-import { bytes, cache, load, scorer, toBytes, tool } from "./lib.mjs";
+import { bytes, cache, jpegFrame, load, scorer, toBytes, tool } from "./lib.mjs";
 
 const { id, images, qualities, formats } = workerData;
 const codecs = await loadCodecs(load, bytes, formats);
@@ -42,6 +42,7 @@ for (const meta of images) {
           format,
           side,
           q,
+          ...(format === "jpeg" ? jpegFrame(out) : {}),
           size: out.length,
           score: await metric.score(image, decoded.data),
           psnr: psnr(image.data, decoded.data),

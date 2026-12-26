@@ -24,6 +24,30 @@ globalThis.ImageData ??= class {
 export const toBytes = (out) =>
   out instanceof ArrayBuffer ? new Uint8Array(out) : new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
 
+/** Chroma subsampling and scan count of a three-component JPEG, read from its SOF and SOS markers. */
+export function jpegFrame(file) {
+  let chroma;
+  let scans = 0;
+  for (let i = 2; i + 3 < file.length; ) {
+    const marker = file[i] === 0xff ? file[i + 1] : null;
+    // Between markers, and in entropy-coded data, where 0xFF is followed by 0x00 or a restart.
+    if (marker === null || marker === 0xff) i += 1;
+    else if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7)) i += 2;
+    else if (marker === 0xd9) break;
+    else {
+      if (marker >= 0xc0 && marker <= 0xc2) {
+        // Luma's sampling factors; both chroma components must be 1×1.
+        const factors = [file[i + 11], file[i + 14], file[i + 17]];
+        chroma = factors[1] === 0x11 && factors[2] === 0x11 ? { 0x11: "4:4:4", 0x21: "4:2:2", 0x22: "4:2:0" }[factors[0]] : undefined;
+      }
+      if (marker === 0xda) scans += 1;
+      i += 2 + ((file[i + 2] << 8) | file[i + 3]);
+    }
+  }
+  if (!chroma || !scans) throw new Error("Unrecognised JPEG layout");
+  return { chroma, scans };
+}
+
 export function buildTool() {
   execFileSync("cargo", ["build", "--release", "--locked"], {
     cwd: join(root, "bench", "metric"),

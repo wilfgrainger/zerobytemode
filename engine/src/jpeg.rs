@@ -5,8 +5,8 @@
 //! * the same: the 1–100 quality scale, the base quantisation tables it scales, and the
 //!   chroma sampling chosen from it (see [`subsampling_for_quality`]);
 //! * different: MozJPEG tries several progressive scan scripts and keeps the smallest; this
-//!   encoder writes one fixed script, which is faster and usually a few percent larger. The
-//!   files are therefore not byte-identical at the same quality.
+//!   encoder writes one fixed script, which is faster and about 1% larger at the same score
+//!   (docs/BENCHMARKS.md). The files are therefore not byte-identical at the same quality.
 
 use crate::{check_input, MAX_PIXELS};
 use mozjpeg_rs::{Encoder, Preset, Subsampling};

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { stat, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { geomean, mean, root } from "./lib.mjs";
 
 const PAIRS = [
@@ -56,6 +57,34 @@ function lossless(records, format) {
     identical: mine.every((r) => r.identical),
   };
 }
+
+/** "50, 65 and 75" */
+const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : `${items[0]}`);
+
+/**
+ * JPEG times compare unequal work. What the sentence says about scans and chroma subsampling is
+ * read from the files both encoders wrote, and the run fails if it would no longer be true.
+ */
+function jpegUnequalWork(records) {
+  const jpeg = records.filter((r) => r.kind === "lossy" && r.format === "jpeg");
+  const scans = (side) => [...new Set(jpeg.filter((r) => r.side === side).map((r) => r.scans))].sort((a, b) => a - b);
+  const [rust, c] = [scans("rust"), scans("c")];
+  if (rust.length !== 1) throw new Error(`The Rust JPEG encoder wrote ${list(rust)} scans: not one fixed script`);
+  const chroma = new Map();
+  for (const q of new Set(jpeg.filter((r) => r.side === "c").map((r) => r.q))) {
+    const seen = [...new Set(jpeg.filter((r) => r.q === q).map((r) => r.chroma))];
+    if (seen.length !== 1) throw new Error(`JPEG chroma subsampling differs at quality ${q}: ${list(seen)}`);
+    chroma.set(q, seen[0]);
+  }
+  const others = [...new Set(chroma.values())]
+    .filter((value) => value !== chroma.get(82))
+    .map((value) => `${value} at ${list([...chroma.keys()].filter((q) => chroma.get(q) === value))}`);
+  return `Not equal work: Rust writes one fixed scan script (${rust[0]} scans on every image), while MozJPEG searches for the best one (it kept ${c[0]} to ${c.at(-1)} scans). Both use the same chroma subsampling: ${chroma.get(82)} at quality 82, the quality timed (${others.join("; ")}).`;
+}
+
+/** Lossless PNG times compare unequal work too: see engine/src/png/writer.rs and OxiPNG's level 3. */
+const PNG_UNEQUAL_WORK =
+  "Not equal work: OxiPNG (level 3) compresses the whole image once for each of four filter strategies, one of which also trial-compresses every row, at libdeflate level 11. The Rust writer stops at zlib level 9 and, on images over 2 MB before compression, picks one strategy from a sample of rows.";
 
 const kB = (bytes) => `${(bytes / 1000).toFixed(1)} kB`;
 const x = (ratio) => `${ratio.toFixed(2)}×`;
@@ -174,6 +203,9 @@ export async function writeReport({ records: all, timings, native, images, corpu
     ? mean(await Promise.all(corpus.files.filter((f) => images.some((i) => f.endsWith(`${i.name}.png`))).map(async (f) => (await stat(f)).size)))
     : images[0].width * images[0].height * 3;
 
+  // Why a format's times are not a like-for-like comparison. Printed wherever they are shown.
+  const unequalWork = { jpeg: jpegUnequalWork(records), pngLossless: PNG_UNEQUAL_WORK };
+
   const rows = PAIRS.map((pair) => {
     const size = results[pair.key].sizeRatio;
     const time = (set) => timings.results[set]?.[pair.key];
@@ -193,11 +225,12 @@ export async function writeReport({ records: all, timings, native, images, corpu
     avif: "avif/codec/enc/avif_enc.wasm",
     png: "oxipng/codec/pkg/squoosh_oxipng_bg.wasm",
   };
+  // Both sides compressed the same way (build-engine.mjs uses gzip level 9 too).
   const wasm = Object.fromEntries(
-    Object.entries(info.modules).map(([codec, size]) => [
-      codec,
-      { rust: size.bytes, rustGzip: size.gzip, c: readFileSync(join(root, "node_modules", "@jsquash", cWasm[codec])).length },
-    ]),
+    Object.entries(info.modules).map(([codec, size]) => {
+      const c = readFileSync(join(root, "node_modules", "@jsquash", cWasm[codec]));
+      return [codec, { rust: size.bytes, rustGzip: size.gzip, c: c.length, cGzip: gzipSync(c, { level: 9 }).length }];
+    }),
   );
 
   const date = new Date().toISOString().slice(0, 10);
@@ -221,6 +254,7 @@ export async function writeReport({ records: all, timings, native, images, corpu
       timeRatio: Number(row.timeRatio.toFixed(2)),
       rustMs: Math.round(row.photo.rust),
       baselineMs: Math.round(row.photo.c),
+      unequalWork: unequalWork[row.key] ?? null,
       ...(row.large ? { large: { rustMs: Math.round(row.large.rust), baselineMs: Math.round(row.large.c) } } : {}),
       ...(row.graphic
         ? {
@@ -251,7 +285,10 @@ export async function writeReport({ records: all, timings, native, images, corpu
       previousSsimulacra2: Number(paletteMean("previous", "score").toFixed(1)),
     },
     wasmBytes: Object.fromEntries(
-      Object.entries(wasm).map(([codec, size]) => [codec, { raw: size.rust, gzip: size.rustGzip, replacedRaw: size.c }]),
+      Object.entries(wasm).map(([codec, size]) => [
+        codec,
+        { raw: size.rust, gzip: size.rustGzip, replacedRaw: size.c, replacedGzip: size.cGzip },
+      ]),
     ),
   };
 
@@ -291,6 +328,12 @@ export interface BenchmarkRow {
 export const BENCHMARK_ROWS: readonly BenchmarkRow[] = ${JSON.stringify(perCodec, null, 2)};
 `;
 
+  const caveats = rows
+    .filter((row) => unequalWork[row.key])
+    .map((row) => `- ${row.format}. ${unequalWork[row.key]}`)
+    .join("\n");
+  const mark = (row, text) => (unequalWork[row.key] ? `${text} †` : text);
+
   const large = timings.results.large;
   const lossySections = ["jpeg", "webp", "avif"].map((key) => {
     const pair = PAIRS.find((p) => p.key === key);
@@ -328,11 +371,15 @@ ${table(
     row.rust,
     row.baseline,
     x(row.sizeRatio),
-    `${Math.round(row.photo.rust)} ms vs ${Math.round(row.photo.c)} ms (${x(row.photo.rust / row.photo.c)})`,
-    row.large ? `${Math.round(row.large.rust)} ms vs ${Math.round(row.large.c)} ms (${x(row.large.rust / row.large.c)})` : "–",
+    mark(row, `${Math.round(row.photo.rust)} ms vs ${Math.round(row.photo.c)} ms (${x(row.photo.rust / row.photo.c)})`),
+    row.large ? mark(row, `${Math.round(row.large.rust)} ms vs ${Math.round(row.large.c)} ms (${x(row.large.rust / row.large.c)})`) : "–",
     row.meets ? "yes" : row.key === "webpLossless" ? "yes, although over 4× on graphics: the app had no lossless WebP before" : "NO",
   ]),
 )}
+
+† These times are not a like-for-like comparison:
+
+${caveats}
 
 Lossy WebP files are ${webpNote}. Lossless WebP is ${results.webpLossless.identical ? "also identical" : "the same size within the ratio above, not byte-identical"}.
 
@@ -344,11 +391,13 @@ ${lossySections.join("\n\n")}
 
 Mean output: Rust ${kB(results.pngLossless.rustBytes)}, OxiPNG ${kB(results.pngLossless.cBytes)}.${
     large ? ` At 6.3 MP: Rust ${kB(large.pngLossless.bytes.rust)}, OxiPNG ${kB(large.pngLossless.bytes.c)} (${x(large.pngLossless.bytes.rust / large.pngLossless.bytes.c)}).` : ""
-  } The Rust writer picks a filter strategy from a sample on images over 2 MB; OxiPNG filters with every strategy.
+  }
+
+${unequalWork.pngLossless}
 
 ## Screenshot-like graphics (lossless formats)
 
-One deterministic synthetic 1280×800 image: flat panels, text-like marks and a gradient. Times are Chromium medians.
+One deterministic synthetic 1280×800 image: flat panels, text-like marks and a gradient. Times are Chromium medians. The PNG times are not like for like (see Lossless PNG).
 
 ${table(
   ["Format", "Rust size", "C size", "Size", "Rust time", "C time", "Time"],
@@ -383,7 +432,9 @@ ${table(
 
 ## Every codec at app quality 82
 
-The rows of \`BENCHMARK_ROWS\` in src/lib/benchmark.ts. Ratio is output over input PNG bytes. Native times are the Rust encoders built for this machine (x86-64, one thread); the C codecs were only available as WebAssembly.
+The rows of \`BENCHMARK_ROWS\` in src/lib/benchmark.ts. Ratio is output over input PNG bytes. Native times are the Rust encoders built for this machine (x86-64, one thread); the C codecs were only available as WebAssembly. JPEG and lossless PNG times are not like for like:
+
+${caveats}
 
 ${table(
   ["Corpus", "Codec", "Language", "Format", "Bytes", "Ratio", "SSIMULACRA2", "PSNR", "Native", "Browser"],
@@ -405,9 +456,11 @@ ${table(
 
 Each codec is a separate module, downloaded only when a job needs it.
 
+What is downloaded is compressed, so compare the gzip columns.
+
 ${table(
-  ["Module", "Rust", "Rust, gzip", "C module it replaced"],
-  Object.entries(wasm).map(([codec, size]) => [codec, kB(size.rust), kB(size.rustGzip), kB(size.c)]),
+  ["Module", "Rust", "Rust, gzip", "C module it replaced", "C module, gzip", "Rust ÷ C, gzip"],
+  Object.entries(wasm).map(([codec, size]) => [codec, kB(size.rust), kB(size.rustGzip), kB(size.c), kB(size.cGzip), x(size.rustGzip / size.cGzip)]),
 )}
 
 <!-- benchmark.ts sha256: ${createHash("sha256").update(source).digest("hex")} -->

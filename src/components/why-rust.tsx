@@ -51,6 +51,13 @@ const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(2)} MB`;
 const baselineName = (row: Format) => row.baseline.split(" (")[0].replace(/ \d+$/, "");
 const speedSetting = (name: string) => /speed (\d+)/.exec(name)?.[1];
 
+/** Why a format's two times are not a like-for-like comparison, if they are not. */
+function timeCaveat(row: Format): string | null {
+  if (row.unequalWork) return row.unequalWork;
+  const [rust, c] = [speedSetting(row.rust), speedSetting(row.baseline)];
+  return rust === c ? null : `Not matched for effort: Rust runs at speed ${rust} and C ran at speed ${c}.`;
+}
+
 const measuredOn = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(
   new Date(BENCHMARK.measuredOn),
 );
@@ -74,73 +81,75 @@ function BigFigure({ value }: { value: string }) {
       <span className="sr-only">{value}</span>
       <span aria-hidden="true">
         {whole}
-        <span className="mx-[0.07em] inline-block h-[0.11em] w-[0.11em] bg-current" />
+        {rest !== undefined && <span className="mx-[0.07em] inline-block h-[0.11em] w-[0.11em] bg-current" />}
         {rest}
       </span>
     </>
   );
 }
 
+/** "The WebP module is 40% larger", for every other module that costs more to download than before. */
+function largerModules(): string | null {
+  const larger = ([["jpeg", "JPEG"], ["webp", "WebP"], ["png", "PNG"]] as const)
+    .map(([id, name]) => {
+      const { gzip, replacedGzip } = BENCHMARK.wasmBytes[id];
+      return { name, ratio: gzip / replacedGzip };
+    })
+    .filter((module) => Math.round((module.ratio - 1) * 100) > 0)
+    .sort((a, b) => b.ratio - a.ratio);
+  if (!larger.length) return null;
+  const phrases = larger.map(
+    (module, index) => `the ${module.name} module${index === 0 ? " is" : ""} ${sizeWords(module.ratio)}`,
+  );
+  return `But ${phrases.join(", and ")} than the C ${larger.length > 1 ? "ones they" : "one it"} replaced.`;
+}
+
+/** Claims that compare like with like. A time is one only when both encoders did the same work. */
 function headline() {
-  const [pngRust, pngC] = timePair(png.large.rustMs, png.large.baselineMs);
-  const [jpegRust, jpegC] = timePair(jpeg.large.rustMs, jpeg.large.baselineMs);
   const [webpRust, webpC] = timePair(webp.large.rustMs, webp.large.baselineMs);
-  const jpegLarger = jpeg.byQuality.filter((at) => Math.round((at.sizeRatio - 1) * 100) > 0);
-  const large = `on a ${BENCHMARK.largeImage} composite of photographs`;
-  const { avif: avifModule, webp: webpModule } = BENCHMARK.wasmBytes;
+  const webpSpeed = versus(webp.large.rustMs, webp.large.baselineMs, ["faster", "slower"]);
+  const graphicSpeed = versus(webpLossless.graphic.rustMs, webpLossless.graphic.baselineMs, ["faster", "slower"]);
+  const { avif: avifModule } = BENCHMARK.wasmBytes;
+  const jpegPercent = Math.round(Math.abs(jpeg.sizeRatio - 1) * 100);
+  const jpegSpread = Math.max(...jpeg.byQuality.map((at) => Math.round(Math.abs(at.sizeRatio - 1) * 100)));
+  const jpegWinner: Winner = jpegPercent === 0 ? null : jpeg.sizeRatio < 1 ? "Rust" : "baseline";
 
   return [
     {
-      ...versus(png.large.rustMs, png.large.baselineMs, ["faster", "slower"]),
-      what: "lossless PNG",
-      basis: large,
-      rust: pngRust,
-      c: pngC,
-      cName: baselineName(png),
-      note: `On large images it tries fewer filter strategies than OxiPNG. Its files are ${sizeWords(png.sizeRatio)} on photographs and ${sizeWords(png.graphic.sizeRatio)} on a synthetic screenshot.`,
-    },
-    {
-      ...versus(jpeg.large.rustMs, jpeg.large.baselineMs, ["faster", "slower"]),
-      what: "JPEG",
-      basis: large,
-      rust: jpegRust,
-      c: jpegC,
-      cName: baselineName(jpeg),
-      note: `Files average ${sizeWords(jpeg.sizeRatio)} at the same quality score${
-        jpegLarger.length
-          ? `, but are ${sizeWords(Math.max(...jpegLarger.map((at) => at.sizeRatio)))} at quality ${Math.max(...jpegLarger.map((at) => at.quality))} and below`
-          : ""
-      }.`,
-    },
-    {
-      ...versus(avifModule.raw, avifModule.replacedRaw, ["smaller", "larger"]),
+      ...versus(avifModule.gzip, avifModule.replacedGzip, ["smaller", "larger"]),
       what: "AVIF encoder",
-      basis: "to download, uncompressed",
-      rust: megabytes(avifModule.raw),
-      c: megabytes(avifModule.replacedRaw),
+      basis: "to download, gzip-compressed",
+      pair: [megabytes(avifModule.gzip), megabytes(avifModule.replacedGzip)],
       cName: baselineName(avif),
-      note: `But the WebP module is ${sizeWords(webpModule.raw / webpModule.replacedRaw)} than the C one.`,
+      note: largerModules(),
     },
     {
-      ...versus(webp.large.rustMs, webp.large.baselineMs, ["faster", "slower"]),
+      figure: `${jpegPercent}%`,
+      word: jpegPercent === 0 ? "difference in" : jpeg.sizeRatio < 1 ? "smaller" : "larger",
+      winner: jpegWinner,
+      what: "JPEG files",
+      basis: "at the same quality score, averaged over five quality settings",
+      pair: null,
+      cName: baselineName(jpeg),
+      note: `Against ${baselineName(jpeg)} at qualities ${jpeg.byQuality[0].quality} to ${jpeg.byQuality.at(-1)!.quality}, no setting differs by more than ${jpegSpread}%.`,
+    },
+    {
+      ...webpSpeed,
       what: "lossy WebP",
-      basis: large,
-      rust: webpRust,
-      c: webpC,
+      basis: `to encode a ${BENCHMARK.largeImage} composite of photographs in Chromium`,
+      pair: [webpRust, webpC],
       cName: baselineName(webp),
-      note: `Here the C codec still wins, at the same file size. Lossless WebP is ${
-        versus(webpLossless.graphic.rustMs, webpLossless.graphic.baselineMs, ["faster", "slower"]).figure
-      } slower on a synthetic screenshot.`,
+      note: `${webpSpeed.winner === "baseline" ? "Here the C codec still wins, at the same file size." : "At the same file size."} Lossless WebP is ${graphicSpeed.figure} ${graphicSpeed.word} on a synthetic screenshot.`,
     },
   ];
 }
 
-/** The measured wins, and the clearest loss, as four frames of film. */
+/** Three like-for-like claims, wins and losses alike, as frames of film. */
 function Headline() {
   return (
     <div className="contact-sheet mt-5">
-      <p className="edge px-3 pt-2 text-[15px] leading-5 text-safelight">Rust against C-based codecs, in Chromium</p>
-      <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+      <p className="edge px-3 pt-2 text-[15px] leading-5 text-safelight">Rust against C-based codecs</p>
+      <ul className="grid grid-cols-1 md:grid-cols-3">
         {headline().map((frame) => (
           <li key={frame.what} className="flex flex-col">
             <div className="sprockets mt-1" aria-hidden="true" />
@@ -156,13 +165,15 @@ function Headline() {
                 </span>
               </h3>
               <p className="text-[14px] leading-5 text-film-muted">{frame.basis}</p>
-              <p className="edge mt-5 flex flex-wrap items-center gap-x-8 gap-y-3 pl-3 text-[17px] leading-6">
-                <Ringed won={frame.winner === "Rust"}>Rust {frame.rust}</Ringed>
-                <Ringed won={frame.winner === "baseline"}>
-                  {frame.cName} {frame.c}
-                </Ringed>
-              </p>
-              <p className="mt-5 text-[14px] leading-5 text-film-muted">{frame.note}</p>
+              {frame.pair && (
+                <p className="edge mt-5 flex flex-wrap items-center gap-x-8 gap-y-3 pl-3 text-[17px] leading-6">
+                  <Ringed won={frame.winner === "Rust"}>Rust {frame.pair[0]}</Ringed>
+                  <Ringed won={frame.winner === "baseline"}>
+                    {frame.cName} {frame.pair[1]}
+                  </Ringed>
+                </p>
+              )}
+              {frame.note && <p className="mt-5 text-[14px] leading-5 text-film-muted">{frame.note}</p>}
             </div>
           </li>
         ))}
@@ -172,22 +183,26 @@ function Headline() {
   );
 }
 
+/** The 6.3 MP times, for the formats whose notes give them. */
+function largeTimes(row: Extract<Format, { large: object }>) {
+  const [rust, c] = timePair(row.large.rustMs, row.large.baselineMs);
+  return `On a ${BENCHMARK.largeImage} composite: Rust ${rust}, ${baselineName(row)} ${c}.`;
+}
+
 /** The downside, or the detail, that belongs under one format's row. */
-function rowNote(row: Format): string | null {
+function rowNote(row: Format): string {
   switch (row.id) {
     case "jpeg":
-      return null;
-    case "webp": {
-      const [rust, c] = timePair(webp.large.rustMs, webp.large.baselineMs);
-      return `On a ${BENCHMARK.largeImage} composite: Rust ${rust}, ${baselineName(row)} ${c}.`;
-    }
+      return largeTimes(row);
+    case "webp":
+      return largeTimes(row);
     case "avif": {
       const at50 = avif.byQuality.find((at) => at.quality === 50)!;
-      return `At quality ${at50.quality} the Rust files are ${sizeWords(at50.sizeRatio)}. Rust runs at speed ${speedSetting(avif.rust)} against C's speed ${speedSetting(avif.baseline)}.`;
+      return `At quality ${at50.quality} the Rust files are ${sizeWords(at50.sizeRatio)}.`;
     }
     case "pngLossless": {
-      const speed = versus(png.graphic.rustMs, png.graphic.baselineMs, ["faster", "slower"]);
-      return `OxiPNG is Rust around a C compressor, libdeflate. On a synthetic screenshot the files are ${sizeWords(png.graphic.sizeRatio)} and encoding is ${speed.figure} ${speed.word}.`;
+      const [rust, c] = timePair(png.graphic.rustMs, png.graphic.baselineMs);
+      return `${largeTimes(row)} OxiPNG is Rust around a C compressor, libdeflate. On a synthetic screenshot the Rust files are ${sizeWords(png.graphic.sizeRatio)}: Rust took ${rust}, OxiPNG ${c}.`;
     }
     case "webpLossless": {
       const speed = versus(webpLossless.graphic.rustMs, webpLossless.graphic.baselineMs, ["faster", "slower"]);
@@ -206,7 +221,8 @@ function Comparison() {
           <span className="block text-[18px] font-semibold leading-6">Format by format</span>
           <span className="mt-1 block text-[13px] leading-[18px] text-film-muted">
             {BENCHMARK.corpus}. Lossy sizes average five quality settings at the same quality score (SSIMULACRA2). Times are per
-            768×512 photograph. A red ring marks a smaller Rust file, or the faster encoder.
+            768×512 photograph. A red ring marks a smaller Rust file, or the faster encoder; neither time is ringed where
+            the two were not set to do the same work.
           </span>
         </caption>
         <thead>
@@ -217,8 +233,8 @@ function Comparison() {
           </tr>
         </thead>
         {BENCHMARK.formats.map((row) => {
-          const note = rowNote(row);
-          const winner = faster(row.rustMs, row.baselineMs);
+          const caveat = timeCaveat(row);
+          const winner = caveat ? null : faster(row.rustMs, row.baselineMs);
           const size = sizeWords(row.sizeRatio);
           return (
             <tbody key={row.id} className="border-b border-lightbox/25">
@@ -238,13 +254,12 @@ function Comparison() {
                   </span>
                 </td>
               </tr>
-              {note && (
-                <tr>
-                  <td colSpan={3} className="px-3 pb-3 text-[13px] leading-[18px] text-film-muted">
-                    {note}
-                  </td>
-                </tr>
-              )}
+              <tr>
+                <td colSpan={3} className="px-3 pb-3 text-[13px] leading-[18px] text-film-muted">
+                  <p>{rowNote(row)}</p>
+                  {caveat && <p className="mt-1.5">{caveat}</p>}
+                </td>
+              </tr>
             </tbody>
           );
         })}
@@ -252,8 +267,9 @@ function Comparison() {
       <p className="px-3 py-3 text-[13px] leading-[18px] text-film-muted">
         The palette PNG had no C codec to beat. At quality {palette.quality} its files are{" "}
         {Math.round((palette.bytes / palette.losslessBytes) * 100)}% of the lossless size, and{" "}
-        {Math.round((1 - palette.bytes / palette.previousBytes) * 100)}% smaller than the quantiser before it at a
-        higher quality score ({palette.ssimulacra2} against {palette.previousSsimulacra2}).
+        {sizeWords(palette.bytes / palette.previousBytes).toLowerCase()} than the quantiser before it at a{" "}
+        {palette.ssimulacra2 > palette.previousSsimulacra2 ? "higher" : "lower"} quality score ({palette.ssimulacra2}{" "}
+        against {palette.previousSsimulacra2}).
       </p>
       <div className="sprockets" aria-hidden="true" />
     </div>
@@ -321,6 +337,16 @@ function FullResults() {
         Measured {measuredOn}: {BENCHMARK.environment}. Sizes are per image at app quality 82, or lossless. The{" "}
         {BENCHMARK.largeImage} times are one encode of a composite of the photographs.
       </p>
+      {BENCHMARK.formats.map((row) => {
+        const caveat = timeCaveat(row);
+        return (
+          caveat && (
+            <p key={row.id} className="mt-2 max-w-[80ch] text-[13px] leading-[18px] text-muted">
+              <span className="font-semibold">{row.format} times.</span> {caveat}
+            </p>
+          )
+        );
+      })}
       <a
         href={REPORT_URL}
         target="_blank"

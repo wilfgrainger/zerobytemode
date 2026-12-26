@@ -16,13 +16,14 @@ export const BENCHMARK = {
       "format": "JPEG",
       "rust": "mozjpeg-rs 0.10.0",
       "baseline": "MozJPEG (C, @jsquash/jpeg 1.6.0)",
-      "sizeRatio": 0.982,
-      "timeRatio": 0.54,
-      "rustMs": 37,
-      "baselineMs": 68,
+      "sizeRatio": 1.01,
+      "timeRatio": 0.6,
+      "rustMs": 42,
+      "baselineMs": 70,
+      "unequalWork": "Not equal work: Rust writes one fixed scan script (9 scans on every image), while MozJPEG searches for the best one (it kept 4 to 11 scans). Both use the same chroma subsampling: 4:2:2 at quality 82, the quality timed (4:2:0 at 50, 65 and 75; 4:4:4 at 90).",
       "large": {
-        "rustMs": 659,
-        "baselineMs": 1684
+        "rustMs": 760,
+        "baselineMs": 1499
       },
       "byQuality": [
         {
@@ -39,11 +40,11 @@ export const BENCHMARK = {
         },
         {
           "quality": 82,
-          "sizeRatio": 0.98
+          "sizeRatio": 1.01
         },
         {
           "quality": 90,
-          "sizeRatio": 0.9
+          "sizeRatio": 1
         }
       ]
     },
@@ -53,12 +54,13 @@ export const BENCHMARK = {
       "rust": "libwebp-rs 0.1.1",
       "baseline": "libwebp (C, @jsquash/webp 1.5.0, SIMD)",
       "sizeRatio": 1,
-      "timeRatio": 2.08,
-      "rustMs": 90,
-      "baselineMs": 47,
+      "timeRatio": 2.04,
+      "rustMs": 94,
+      "baselineMs": 64,
+      "unequalWork": null,
       "large": {
-        "rustMs": 1623,
-        "baselineMs": 779
+        "rustMs": 1542,
+        "baselineMs": 756
       },
       "byQuality": [
         {
@@ -89,12 +91,13 @@ export const BENCHMARK = {
       "rust": "ravif 0.13.0 speed 9, 10-bit",
       "baseline": "libavif (C, @jsquash/avif 2.1.1, speed 6)",
       "sizeRatio": 1.011,
-      "timeRatio": 0.91,
-      "rustMs": 459,
-      "baselineMs": 507,
+      "timeRatio": 0.87,
+      "rustMs": 455,
+      "baselineMs": 524,
+      "unequalWork": null,
       "large": {
-        "rustMs": 7165,
-        "baselineMs": 7903
+        "rustMs": 7219,
+        "baselineMs": 11136
       },
       "byQuality": [
         {
@@ -125,17 +128,18 @@ export const BENCHMARK = {
       "rust": "ZeroByte writer + zlib-rs 0.6.10",
       "baseline": "OxiPNG 3 (libdeflate C, @jsquash/oxipng 2.3.0)",
       "sizeRatio": 1.033,
-      "timeRatio": 0.63,
-      "rustMs": 588,
-      "baselineMs": 929,
+      "timeRatio": 0.61,
+      "rustMs": 626,
+      "baselineMs": 1033,
+      "unequalWork": "Not equal work: OxiPNG (level 3) compresses the whole image once for each of four filter strategies, one of which also trial-compresses every row, at libdeflate level 11. The Rust writer stops at zlib level 9 and, on images over 2 MB before compression, picks one strategy from a sample of rows.",
       "large": {
-        "rustMs": 1382,
-        "baselineMs": 13723
+        "rustMs": 1645,
+        "baselineMs": 15370
       },
       "graphic": {
         "sizeRatio": 1.095,
-        "rustMs": 225,
-        "baselineMs": 2450
+        "rustMs": 235,
+        "baselineMs": 2477
       }
     },
     {
@@ -144,16 +148,17 @@ export const BENCHMARK = {
       "rust": "libwebp-rs 0.1.1",
       "baseline": "libwebp (C); not offered by the app before",
       "sizeRatio": 0.999,
-      "timeRatio": 7.76,
-      "rustMs": 365,
-      "baselineMs": 296,
+      "timeRatio": 7.81,
+      "rustMs": 410,
+      "baselineMs": 284,
+      "unequalWork": null,
       "large": {
-        "rustMs": 7316,
-        "baselineMs": 6760
+        "rustMs": 7115,
+        "baselineMs": 7329
       },
       "graphic": {
         "sizeRatio": 1,
-        "rustMs": 780,
+        "rustMs": 785,
         "baselineMs": 101
       }
     }
@@ -163,31 +168,35 @@ export const BENCHMARK = {
     "inputBytes": 641429,
     "bytes": 211005,
     "losslessBytes": 635153,
-    "previousBytes": 238933,
+    "previousBytes": 238849,
     "psnr": 39.1,
     "ssimulacra2": 85.2,
     "previousSsimulacra2": 81.9
   },
   "wasmBytes": {
     "png": {
-      "raw": 150270,
-      "gzip": 68293,
-      "replacedRaw": 164172
+      "raw": 159836,
+      "gzip": 70745,
+      "replacedRaw": 164172,
+      "replacedGzip": 76133
     },
     "jpeg": {
-      "raw": 249870,
-      "gzip": 91319,
-      "replacedRaw": 251524
+      "raw": 249915,
+      "gzip": 91349,
+      "replacedRaw": 251524,
+      "replacedGzip": 59822
     },
     "webp": {
       "raw": 434027,
       "gzip": 178613,
-      "replacedRaw": 345584
+      "replacedRaw": 345584,
+      "replacedGzip": 127777
     },
     "avif": {
       "raw": 1230203,
       "gzip": 413804,
-      "replacedRaw": 3485872
+      "replacedRaw": 3485872,
+      "replacedGzip": 1125519
     }
   }
 } as const;
@@ -222,12 +231,12 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "codec": "mozjpeg-rs",
     "language": "Rust",
     "shipped": true,
-    "bytes": 65920,
-    "ssimulacra2": 76.2,
-    "psnr": 35,
-    "nativeMs": 28,
-    "browserMs": 37,
-    "ratio": 0.103
+    "bytes": 71763,
+    "ssimulacra2": 77.2,
+    "psnr": 35.3,
+    "nativeMs": 31,
+    "browserMs": 42,
+    "ratio": 0.112
   },
   {
     "corpus": "Kodak photographs (24)",
@@ -239,7 +248,7 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "ssimulacra2": 77.3,
     "psnr": 35.3,
     "nativeMs": null,
-    "browserMs": 68,
+    "browserMs": 70,
     "ratio": 0.112
   },
   {
@@ -252,7 +261,7 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "ssimulacra2": 75.7,
     "psnr": 36.9,
     "nativeMs": 38,
-    "browserMs": 90,
+    "browserMs": 94,
     "ratio": 0.101
   },
   {
@@ -265,7 +274,7 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "ssimulacra2": 75.7,
     "psnr": 36.9,
     "nativeMs": null,
-    "browserMs": 47,
+    "browserMs": 64,
     "ratio": 0.101
   },
   {
@@ -277,8 +286,8 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "bytes": 89515,
     "ssimulacra2": 84.4,
     "psnr": 40.1,
-    "nativeMs": 487,
-    "browserMs": 459,
+    "nativeMs": 482,
+    "browserMs": 455,
     "ratio": 0.14
   },
   {
@@ -291,7 +300,7 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "ssimulacra2": 84.1,
     "psnr": 40.2,
     "nativeMs": null,
-    "browserMs": 507,
+    "browserMs": 524,
     "ratio": 0.142
   },
   {
@@ -303,8 +312,8 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "bytes": 211005,
     "ssimulacra2": 85.2,
     "psnr": 39.1,
-    "nativeMs": 146,
-    "browserMs": 180,
+    "nativeMs": 142,
+    "browserMs": 188,
     "ratio": 0.329
   },
   {
@@ -316,8 +325,8 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "psnr": null,
     "corpus": "Kodak photographs (24)",
     "bytes": 635153,
-    "nativeMs": 503,
-    "browserMs": 588,
+    "nativeMs": 494,
+    "browserMs": 626,
     "ratio": 0.99
   },
   {
@@ -330,7 +339,7 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "corpus": "Kodak photographs (24)",
     "bytes": 615215,
     "nativeMs": null,
-    "browserMs": 929,
+    "browserMs": 1033,
     "ratio": 0.959
   },
   {
@@ -343,7 +352,7 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "corpus": "Kodak photographs (24)",
     "bytes": 472321,
     "nativeMs": 215,
-    "browserMs": 365,
+    "browserMs": 410,
     "ratio": 0.736
   },
   {
@@ -356,7 +365,7 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "corpus": "Kodak photographs (24)",
     "bytes": 472749,
     "nativeMs": null,
-    "browserMs": 296,
+    "browserMs": 284,
     "ratio": 0.737
   },
   {
@@ -368,8 +377,8 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "psnr": null,
     "corpus": "Screenshot graphic (synthetic)",
     "bytes": 64786,
-    "nativeMs": 185,
-    "browserMs": 225,
+    "nativeMs": 183,
+    "browserMs": 235,
     "ratio": 0.377
   },
   {
@@ -382,7 +391,7 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "corpus": "Screenshot graphic (synthetic)",
     "bytes": 59186,
     "nativeMs": null,
-    "browserMs": 2450,
+    "browserMs": 2477,
     "ratio": 0.344
   },
   {
@@ -394,8 +403,8 @@ export const BENCHMARK_ROWS: readonly BenchmarkRow[] = [
     "psnr": null,
     "corpus": "Screenshot graphic (synthetic)",
     "bytes": 52462,
-    "nativeMs": 558,
-    "browserMs": 780,
+    "nativeMs": 535,
+    "browserMs": 785,
     "ratio": 0.305
   },
   {
