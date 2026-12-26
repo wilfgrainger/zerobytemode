@@ -43,7 +43,8 @@ function versus(rust: number, c: number, [better, worse]: [string, string]) {
 
 /** Two times in one unit, so they compare at a glance. */
 function timePair(rustMs: number, cMs: number): [string, string] {
-  const say = (ms: number) => (Math.max(rustMs, cMs) >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms} ms`);
+  // Rounded in whole milliseconds first: toFixed alone prints 235 ms as 0.23 s.
+  const say = (ms: number) => (Math.max(rustMs, cMs) >= 1000 ? `${(Math.round(ms / 10) / 100).toFixed(2)} s` : `${ms} ms`);
   return [say(rustMs), say(cMs)];
 }
 
@@ -131,7 +132,7 @@ function headline() {
       basis: "at the same quality score, averaged over five quality settings",
       pair: null,
       cName: baselineName(jpeg),
-      note: `Against ${baselineName(jpeg)} at qualities ${jpeg.byQuality[0].quality} to ${jpeg.byQuality.at(-1)!.quality}, no setting differs by more than ${jpegSpread}%.`,
+      note: `Against ${baselineName(jpeg)} at qualities ${jpeg.byQuality[0].quality} to ${jpeg.byQuality.at(-1)!.quality}, each setting differs by about ${jpegSpread}% or less.`,
     },
     {
       ...webpSpeed,

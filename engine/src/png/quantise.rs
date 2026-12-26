@@ -432,9 +432,13 @@ fn reserve_opaque(rgba: &[u8], space: &Space, target: usize, palette: &mut Vec<[
     let mut translucent = histogram(rgba, space, 1..=254);
     let weight = |entries: &[Entry]| entries.iter().map(|e| f64::from(e.weight)).sum::<f64>();
     let share = weight(&opaque) / (weight(&opaque) + weight(&translucent));
+    // The share never takes entries the translucent colours already had: opaque pixels can
+    // outweigh a soft shadow many times over and would leave it one or two levels.
+    let held = palette.iter().filter(|c| (1..=254).contains(&c[3])).count();
+    let ceiling = target.saturating_sub(held.max(1)).max(needed).max(1);
     let reserved = needed
         .max((share * target as f64) as usize)
-        .clamp(1, target.saturating_sub(1).max(1));
+        .clamp(1, ceiling.min(target.saturating_sub(1).max(1)));
 
     *palette = palette_for(&mut opaque, reserved);
     let rest = target - palette.len();

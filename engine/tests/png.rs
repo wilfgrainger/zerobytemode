@@ -298,3 +298,39 @@ fn an_opaque_region_is_not_recoloured_to_the_only_opaque_entry() {
         }
     }
 }
+
+#[test]
+fn reserving_opaque_entries_does_not_starve_a_soft_shadow() {
+    // A mostly opaque picture over a shadow that fades out: opaque pixels carry nearly all
+    // the weight, and the shadow still needs the levels the shared palette gave it.
+    let (w, h) = (600usize, 400usize);
+    let mut rgba = photo(w as u32, h as u32, false);
+    for y in 360..h {
+        for x in 0..w {
+            let at = (y * w + x) * 4;
+            rgba[at..at + 4].copy_from_slice(&[0, 0, 0, (200 - (y - 360) * 190 / 40) as u8]);
+        }
+    }
+    // A colour of its own, so that opaque entries get reserved at all.
+    for y in 100..104 {
+        for x in 100..104 {
+            let at = (y * w + x) * 4;
+            rgba[at..at + 4].copy_from_slice(&[255, 0, 0, 255]);
+        }
+    }
+    let out = compress_png_native(&rgba, 600, 400, 35, true).unwrap();
+    let (_, _, decoded) = decode(out.bytes());
+    let mut errors = 0u32;
+    let mut levels = Vec::new();
+    for (src, dst) in rgba.chunks_exact(4).zip(decoded.chunks_exact(4)) {
+        if src[3] < 255 {
+            errors += u32::from(src[3].abs_diff(dst[3]));
+            levels.push(dst[3]);
+        }
+    }
+    let mean = f64::from(errors) / levels.len() as f64;
+    levels.sort_unstable();
+    levels.dedup();
+    assert!(levels.len() >= 3, "{levels:?}");
+    assert!(mean <= 15.0, "mean alpha error {mean:.1}");
+}
