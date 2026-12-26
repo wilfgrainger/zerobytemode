@@ -1,6 +1,8 @@
 /**
- * ZeroByteMode local compression worker: open @jsquash WASM codecs plus ZeroByteMode's own
- * Rust engine (engine/, built to src/engine-wasm/ by `npm run build:engine`).
+ * ZeroByteMode local compression worker. Every output format is encoded by ZeroByteMode's
+ * Rust engine (engine/, built to src/engine-wasm/ by `npm run build:engine`), one WebAssembly
+ * module per format, loaded only when a job needs it. The browser decodes images and its
+ * native encoders are the fallback.
  */
 
 import {
@@ -17,15 +19,28 @@ import { RUST_LOSSLESS_QUALITY, chooseAutoPilotPng } from "../lib/rust-engine";
 type SupportedImageType = "image/jpeg" | "image/png" | "image/webp" | "image/avif";
 type CompressionEngine = "browser" | "mozjpeg" | "oxipng" | "webp" | "avif" | "rust";
 
+/** One side of an Auto-pilot comparison: an `engineUsed` id and the size of its output. */
+interface EngineCandidate {
+  engine: string;
+  size: number;
+}
+
 /** Facts about a Rust engine result, reported alongside the blob. */
 interface EngineDetail {
   colours: number;
   psnr: number;
   lossless: boolean;
   /** Auto-pilot only: the lossless PNG it was compared with. */
-  comparedWith?: { engine: string; size: number };
+  comparedWith?: EngineCandidate;
   /** Auto-pilot only: which result was kept. */
   kept?: "rust" | "lossless";
+  /**
+   * Auto-pilot only: both PNGs that were encoded, so the size of the discarded one is never
+   * lost. The winner is the one Auto-pilot chose; if it is still no smaller than the input,
+   * the original file is kept and `engineUsed` says "original-retained".
+   */
+  winner?: EngineCandidate;
+  loser?: EngineCandidate;
 }
 
 interface CompressionMessage {
@@ -52,23 +67,13 @@ function normaliseType(type: string): SupportedImageType | null {
     : null;
 }
 
-function selectAutoPilotEngine(
-  inputType: SupportedImageType,
-  outputType: SupportedImageType,
-  quality: number,
-): CompressionEngine {
-  // PNG output: try the Rust palette encoder against lossless OxiPNG (see compressPngAutoPilot).
+/** Auto-pilot picks the Rust encoder for the output format. */
+function selectAutoPilotEngine(outputType: SupportedImageType, quality: number): CompressionEngine {
+  // PNG output: try the palette encoder against the lossless one (see compressPngAutoPilot).
   if (outputType === "image/png") return quality >= RUST_LOSSLESS_QUALITY ? "oxipng" : "rust";
-
-  if (outputType !== inputType) {
-    if (outputType === "image/jpeg") return "mozjpeg";
-    if (outputType === "image/webp") return "webp";
-    return "avif";
-  }
-
-  if (inputType === "image/jpeg") return "mozjpeg";
-  if (inputType === "image/avif") return "avif";
-  return "browser";
+  if (outputType === "image/jpeg") return "mozjpeg";
+  if (outputType === "image/webp") return "webp";
+  return "avif";
 }
 
 function assertDimensions(width: number, height: number) {
@@ -135,88 +140,138 @@ async function browserEncode(
   }
 }
 
-async function encodeImageData(
-  codec: "mozjpeg" | "oxipng" | "webp" | "avif",
-  imageData: ImageData,
-  quality: number,
-): Promise<Blob> {
-  const percent = Math.round(quality * 100);
-  if (codec === "mozjpeg") {
-    const { encode } = await import("@jsquash/jpeg");
-    return new Blob([await encode(imageData, { quality: percent })], { type: "image/jpeg" });
-  }
-  if (codec === "oxipng") {
-    const { optimise } = await import("@jsquash/oxipng");
-    return new Blob([await optimise(imageData, { level: 3, interlace: false })], {
-      type: "image/png",
+// Engine ids ("mozjpeg", "oxipng", "webp", "avif") are stable identifiers used by the page and
+// the tests. The encoders behind them are Rust; engineLabel() in src/lib/compression.ts names them.
+const modules = {
+  png: () => import("../engine-wasm/zbm_png.js"),
+  jpeg: () => import("../engine-wasm/zbm_jpeg.js"),
+  webp: () => import("../engine-wasm/zbm_webp.js"),
+  avif: () => import("../engine-wasm/zbm_avif.js"),
+};
+
+type Codec = keyof typeof modules;
+type Modules = { [C in Codec]: Awaited<ReturnType<(typeof modules)[C]>> };
+
+const loaded: Partial<{ [C in Codec]: Promise<Modules[C]> }> = {};
+
+/** Load one codec module once. Its .wasm is a same-origin asset emitted by the build. */
+function loadCodec<C extends Codec>(codec: C): Promise<Modules[C]> {
+  let pending = loaded[codec] as Promise<Modules[C]> | undefined;
+  if (!pending) {
+    pending = (modules[codec]() as Promise<Modules[C]>).then(async (engine) => {
+      await engine.default();
+      return engine;
     });
+    pending.catch(() => {
+      delete loaded[codec];
+    });
+    (loaded as Record<Codec, Promise<unknown>>)[codec] = pending;
   }
-  if (codec === "webp") {
-    const { encode } = await import("@jsquash/webp");
-    return new Blob([await encode(imageData, { quality: percent })], { type: "image/webp" });
-  }
-  const { default: encode } = await import("@jsquash/avif/encode");
-  return new Blob([await encode(imageData, { quality: percent, speed: 6 })], {
-    type: "image/avif",
-  });
+  return pending;
 }
 
-async function wasmEncode(
-  codec: "mozjpeg" | "oxipng" | "webp" | "avif",
-  file: Blob,
-  quality: number,
-): Promise<Blob> {
-  return encodeImageData(codec, await getImageData(file, codec === "mozjpeg"), quality);
-}
+/** Above this many pixels the module is replaced after the job, returning its memory. */
+const RECYCLE_PIXELS = 12_000_000;
 
-type RustEngineModule = typeof import("../engine-wasm/zbm_engine.js");
-let rustEngine: Promise<RustEngineModule> | null = null;
-
-/** Load the Rust engine once. Its .wasm is a same-origin asset emitted by the build. */
-function loadRustEngine(): Promise<RustEngineModule> {
-  rustEngine ??= import("../engine-wasm/zbm_engine.js").then(async (engine) => {
-    await engine.default();
-    return engine;
-  });
-  rustEngine.catch(() => {
-    rustEngine = null;
-  });
-  return rustEngine;
-}
-
-async function rustEncodePng(
+/**
+ * Run one encode in a codec module. A trap (panic or out of memory) leaves the module in an
+ * unknown state, so it is replaced before the next job. `encode` must copy everything it
+ * needs out of the module before returning.
+ */
+async function withCodec<C extends Codec, T>(
+  codec: C,
   imageData: ImageData,
-  quality: number,
-): Promise<{ blob: Blob; detail: EngineDetail }> {
-  const engine = await loadRustEngine();
+  encode: (engine: Modules[C], pixels: Uint8Array) => T,
+): Promise<T> {
+  const engine = await loadCodec(codec);
   const pixels = new Uint8Array(imageData.data.buffer, imageData.data.byteOffset, imageData.data.byteLength);
-  const output = engine.compressPng(pixels, imageData.width, imageData.height, Math.round(quality * 100), true);
+  let trapped = false;
   try {
-    const bytes = output.takeBytes();
-    return {
-      blob: new Blob([bytes as BlobPart], { type: "image/png" }),
-      detail: { colours: output.colours, psnr: output.psnr, lossless: output.lossless },
-    };
+    return encode(engine, pixels);
+  } catch (error) {
+    trapped = error instanceof WebAssembly.RuntimeError || error instanceof RangeError;
+    throw error;
   } finally {
-    output.free();
+    if (trapped || imageData.width * imageData.height > RECYCLE_PIXELS) engine.__wbg_reset_state();
   }
+}
+
+const toBlob = (bytes: Uint8Array, type: SupportedImageType) => new Blob([bytes as BlobPart], { type });
+
+/** Quality as the engine takes it: a whole number from 1 to 100. */
+const percent = (quality: number) => Math.max(1, Math.round(quality * 100));
+
+async function rustEncodeJpeg(imageData: ImageData, quality: number): Promise<Blob> {
+  const { width, height } = imageData;
+  const bytes = await withCodec("jpeg", imageData, (engine, pixels) =>
+    engine.encodeJpeg(pixels, width, height, percent(quality)),
+  );
+  return toBlob(bytes, "image/jpeg");
+}
+
+/** Lossy WebP, or lossless at quality 100. */
+async function rustEncodeWebp(imageData: ImageData, quality: number) {
+  const { width, height } = imageData;
+  const lossless = percent(quality) >= 100;
+  const bytes = await withCodec("webp", imageData, (engine, pixels) =>
+    lossless
+      ? engine.encodeWebpLossless(pixels, width, height)
+      : engine.encodeWebp(pixels, width, height, percent(quality)),
+  );
+  return { blob: toBlob(bytes, "image/webp"), engineUsed: lossless ? "webp-lossless" : "webp" };
+}
+
+async function rustEncodeAvif(imageData: ImageData, quality: number): Promise<Blob> {
+  const { width, height } = imageData;
+  const bytes = await withCodec("avif", imageData, (engine, pixels) =>
+    engine.encodeAvif(pixels, width, height, percent(quality)),
+  );
+  return toBlob(bytes, "image/avif");
+}
+
+/** Palette PNG (or exact PNG, see engine/src/png) with what the engine says about it. */
+function rustEncodePng(imageData: ImageData, quality: number): Promise<{ blob: Blob; detail: EngineDetail }> {
+  const { width, height } = imageData;
+  return withCodec("png", imageData, (engine, pixels) => {
+    const output = engine.compressPng(pixels, width, height, percent(quality), true);
+    try {
+      return {
+        blob: toBlob(output.takeBytes(), "image/png"),
+        detail: { colours: output.colours, psnr: output.psnr, lossless: output.lossless },
+      };
+    } finally {
+      output.free();
+    }
+  });
+}
+
+function rustLosslessPng(imageData: ImageData): Promise<Blob> {
+  const { width, height } = imageData;
+  return withCodec("png", imageData, (engine, pixels) => {
+    const output = engine.optimisePngLossless(pixels, width, height);
+    try {
+      return toBlob(output.takeBytes(), "image/png");
+    } finally {
+      output.free();
+    }
+  });
 }
 
 const rustEngineUsed = (detail: EngineDetail) => (detail.lossless ? "rust-lossless" : "rust");
 
-/** Lossless PNG baseline: OxiPNG, or the browser's PNG encoder if OxiPNG fails. */
+/** Lossless PNG: the Rust writer, or the browser's PNG encoder if it fails. */
 async function losslessPng(file: Blob, imageData: ImageData, quality: number) {
   try {
-    return { blob: await encodeImageData("oxipng", imageData, quality), engineUsed: "oxipng" };
+    return { blob: await rustLosslessPng(imageData), engineUsed: "oxipng" };
   } catch (error) {
-    console.warn("[ZeroByteMode] OxiPNG failed; using browser PNG encoder", error);
+    console.warn("[ZeroByteMode] Lossless PNG encoder failed; using browser PNG encoder", error);
     return { blob: await browserEncode(file, "image/png", quality), engineUsed: "browser-png-fallback" };
   }
 }
 
 /**
- * Auto-pilot PNG: encode with the Rust palette engine and with lossless OxiPNG from the same
- * decoded pixels, then keep the Rust PNG only when chooseAutoPilotPng says it has earned it.
+ * Auto-pilot PNG: encode with the palette engine and with the lossless one from the same
+ * decoded pixels, then keep the palette PNG only when chooseAutoPilotPng says it has earned it.
  */
 async function compressPngAutoPilot(
   file: Blob,
@@ -235,10 +290,14 @@ async function compressPngAutoPilot(
 
   const { blob, detail } = candidate;
   const choice = chooseAutoPilotPng({ size: blob.size, psnr: detail.psnr, lossless: detail.lossless }, lossless.blob.size, quality);
+  const palette: EngineCandidate = { engine: rustEngineUsed(detail), size: blob.size };
+  const exact: EngineCandidate = { engine: lossless.engineUsed, size: lossless.blob.size };
   const engineDetail: EngineDetail = {
     ...detail,
-    comparedWith: { engine: lossless.engineUsed, size: lossless.blob.size },
+    comparedWith: exact,
     kept: choice === "rust" ? "rust" : "lossless",
+    winner: choice === "rust" ? palette : exact,
+    loser: choice === "rust" ? exact : palette,
   };
   postLog(
     `Rust engine: ${blob.size} B (${detail.lossless ? "exact" : `${detail.colours} colours, ${detail.psnr.toFixed(1)} dB`}); ` +
@@ -281,7 +340,7 @@ async function compress({ file, quality, type, id, engine, autoPilot }: Compress
   const normalizedQuality = normaliseQuality(quality);
 
   const selectedEngine: CompressionEngine = autoPilot
-    ? selectAutoPilotEngine(inputType, outputType, normalizedQuality)
+    ? selectAutoPilotEngine(outputType, normalizedQuality)
     : engine || "browser";
   let engineUsed: string = selectedEngine;
   postLog(`Engine selected: ${selectedEngine.toUpperCase()}`);
@@ -295,71 +354,68 @@ async function compress({ file, quality, type, id, engine, autoPilot }: Compress
   let blob: Blob;
   let engineDetail: EngineDetail | undefined;
 
+  const pixels = (flattenAlpha = false) => getImageData(file, flattenAlpha);
+  const webpFallback = async () => {
+    engineUsed = "browser-webp-fallback";
+    return browserEncode(file, "image/webp", normalizedQuality);
+  };
+
   if (selectedEngine === "rust" && autoPilot) {
     ({ blob, engineUsed, engineDetail } = await compressPngAutoPilot(file, normalizedQuality, postLog));
   } else if (selectedEngine === "rust") {
     try {
-      const result = await rustEncodePng(await getImageData(file, false), normalizedQuality);
+      const result = await rustEncodePng(await pixels(), normalizedQuality);
       blob = result.blob;
       engineDetail = result.detail;
       engineUsed = rustEngineUsed(result.detail);
     } catch (error) {
-      console.warn("[ZeroByteMode] Rust engine failed; using OxiPNG", error);
-      try {
-        blob = await wasmEncode("oxipng", file, normalizedQuality);
-        engineUsed = "oxipng-fallback";
-      } catch {
-        engineUsed = "browser-png-fallback";
-        blob = await browserEncode(file, "image/png", normalizedQuality);
-      }
+      console.warn("[ZeroByteMode] Palette engine failed; using lossless PNG", error);
+      const fallback = await losslessPng(file, await pixels(), normalizedQuality);
+      blob = fallback.blob;
+      engineUsed = fallback.engineUsed === "oxipng" ? "oxipng-fallback" : fallback.engineUsed;
     }
   } else if (selectedEngine === "mozjpeg") {
     try {
-      blob = await wasmEncode("mozjpeg", file, normalizedQuality);
+      blob = await rustEncodeJpeg(await pixels(true), normalizedQuality);
     } catch (error) {
-      console.warn("[ZeroByteMode] MozJPEG failed; using browser JPEG encoder", error);
+      console.warn("[ZeroByteMode] JPEG encoder failed; using browser JPEG encoder", error);
       engineUsed = "browser-jpeg-fallback";
       blob = await browserEncode(file, "image/jpeg", normalizedQuality);
     }
   } else if (selectedEngine === "oxipng") {
-    try {
-      blob = await wasmEncode("oxipng", file, normalizedQuality);
-    } catch (error) {
-      console.warn("[ZeroByteMode] OxiPNG failed; using browser PNG encoder", error);
-      engineUsed = "browser-png-fallback";
-      blob = await browserEncode(file, "image/png", normalizedQuality);
-    }
+    ({ blob, engineUsed } = await losslessPng(file, await pixels(), normalizedQuality));
   } else if (selectedEngine === "avif") {
     try {
-      blob = await wasmEncode("avif", file, normalizedQuality);
+      blob = await rustEncodeAvif(await pixels(), normalizedQuality);
     } catch (error) {
-      console.warn("[ZeroByteMode] AVIF failed; falling back to WebP", error);
+      console.warn("[ZeroByteMode] AVIF encoder failed; falling back to WebP", error);
       try {
-        blob = await wasmEncode("webp", file, normalizedQuality);
+        blob = (await rustEncodeWebp(await pixels(), normalizedQuality)).blob;
         engineUsed = "webp-fallback";
       } catch {
-        engineUsed = "browser-webp-fallback";
-        blob = await browserEncode(file, "image/webp", normalizedQuality);
+        blob = await webpFallback();
       }
     }
   } else if (selectedEngine === "webp") {
     try {
-      blob = await wasmEncode("webp", file, normalizedQuality);
+      ({ blob, engineUsed } = await rustEncodeWebp(await pixels(), normalizedQuality));
     } catch (error) {
-      console.warn("[ZeroByteMode] WebP failed; using browser WebP encoder", error);
-      engineUsed = "browser-webp-fallback";
-      blob = await browserEncode(file, "image/webp", normalizedQuality);
+      console.warn("[ZeroByteMode] WebP encoder failed; using browser WebP encoder", error);
+      blob = await webpFallback();
     }
   } else {
     engineUsed = "browser";
     try {
       blob = await browserEncode(file, outputType, normalizedQuality);
     } catch (error) {
-      // Browsers cannot all encode WebP/AVIF natively; use the bundled codec for that format.
+      // Browsers cannot all encode WebP/AVIF natively; use the Rust encoder for that format.
       const codec = outputType === "image/avif" ? "avif" : outputType === "image/webp" ? "webp" : null;
       if (!codec || !/cannot encode/.test(String((error as Error)?.message))) throw error;
       engineUsed = `${codec}-fallback`;
-      blob = await wasmEncode(codec, file, normalizedQuality);
+      blob =
+        codec === "avif"
+          ? await rustEncodeAvif(await pixels(), normalizedQuality)
+          : (await rustEncodeWebp(await pixels(), normalizedQuality)).blob;
     }
   }
 

@@ -48,10 +48,10 @@ test.describe("ZeroByteMode open local edition", () => {
     await expect(engine.locator("option")).toHaveText([
       "Auto-pilot",
       "ZeroByte Rust engine",
-      "MozJPEG",
-      "OxiPNG",
-      "libwebp",
-      "libavif",
+      "MozJPEG (Rust port)",
+      "Lossless PNG (Rust)",
+      "libwebp (Rust port)",
+      "ravif AVIF (Rust)",
       "Browser native",
     ]);
     await expect(page.getByRole("slider")).toBeEnabled();

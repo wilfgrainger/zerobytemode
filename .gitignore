@@ -32,5 +32,9 @@ npm-debug.log*
 # Local keys
 *.pem
 
+# Benchmark downloads and builds
+bench/.cache/
+bench/metric/target/
+
 # Local review screenshots
 artifacts/

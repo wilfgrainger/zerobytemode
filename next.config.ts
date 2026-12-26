@@ -16,21 +16,11 @@ const nextConfig: NextConfig = {
       config.cache = false;
     }
 
-    // Enable async WASM for @jsquash codec binaries.
-    config.experiments = { ...config.experiments, asyncWebAssembly: true };
-
-    // Serve .wasm files as standalone assets fetched by the codec glue code.
+    // Serve the engine's .wasm files as standalone assets fetched by the wasm-bindgen glue.
     config.module.rules.push({
       test: /\.wasm$/,
       type: "asset/resource",
     });
-
-    config.resolve.fallback = {
-      ...config.resolve.fallback,
-      fs: false,
-      path: false,
-      crypto: false,
-    };
     return config;
   },
 };

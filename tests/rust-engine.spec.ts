@@ -32,6 +32,8 @@ interface EngineDetail {
   psnr: number;
   lossless: boolean;
   comparedWith?: { engine: string; size: number };
+  winner?: { engine: string; size: number };
+  loser?: { engine: string; size: number };
   kept?: "rust" | "lossless";
 }
 
@@ -292,7 +294,7 @@ test.describe("ZeroByte Rust engine decisions", () => {
 test.describe("ZeroByte Rust engine in the worker", () => {
   test.beforeEach(async ({ page }) => openWorkerPage(page));
 
-  test("photographic PNG: valid, same size, far smaller than input and than lossless OxiPNG", async ({ page }) => {
+  test("photographic PNG: valid, same size, far smaller than input and than lossless PNG", async ({ page }) => {
     const [rust, oxipng] = await runJobs(page, { kind: "photo", width: 480, height: 320 }, [
       { engine: "rust", type: "image/png", quality: 0.82 },
       { engine: "oxipng", type: "image/png", quality: 0.82 },
@@ -352,15 +354,22 @@ test.describe("ZeroByte Rust engine in the worker", () => {
     expect(auto.engineDetail?.kept).toBe("rust");
     expect(auto.engineDetail?.comparedWith?.engine).toBe("oxipng");
     expect(auto.size).toBeLessThanOrEqual(auto.engineDetail!.comparedWith!.size * RUST_MAX_SIZE_RATIO);
+    // Both sizes are reported: the file returned, and the one that was discarded.
+    expect(auto.engineDetail?.winner).toEqual({ engine: "rust", size: auto.size });
+    expect(auto.engineDetail?.loser).toEqual(auto.engineDetail?.comparedWith);
   });
 
-  test("Auto-pilot keeps lossless OxiPNG when the palette would hurt quality", async ({ page }) => {
+  test("Auto-pilot keeps lossless PNG when the palette would hurt quality", async ({ page }) => {
     const [auto] = await runJobs(page, { kind: "noise", width: 128, height: 96 }, [
       { engine: "rust", type: "image/png", quality: 0.82, autoPilot: true },
     ]);
     expect(auto.success, auto.error).toBe(true);
     expect(auto.engineDetail?.kept).toBe("lossless");
     expect(auto.engineDetail?.psnr).toBeLessThan(minimumPalettePsnr(0.82));
+    // The discarded palette PNG's size is still reported.
+    expect(auto.engineDetail?.winner).toEqual(auto.engineDetail?.comparedWith);
+    expect(auto.engineDetail?.loser?.engine).toBe("rust");
+    expect(auto.engineDetail?.loser?.size).toBeGreaterThan(0);
     // Noise does not compress; the original PNG is kept when re-encoding is not smaller.
     expect(["oxipng", "original-retained"]).toContain(auto.engineUsed);
     expect(auto.identical).toBe(true);
@@ -376,7 +385,7 @@ test.describe("ZeroByte Rust engine in the worker", () => {
     expect(auto.identical).toBe(true);
   });
 
-  test("benchmark: Rust lossy PNG vs OxiPNG lossless vs MozJPEG", async ({ page }) => {
+  test("benchmark: palette PNG vs lossless PNG vs JPEG, all Rust", async ({ page }) => {
     test.setTimeout(180_000);
     const fixtures: Fixture[] = [
       { kind: "photo", width: 480, height: 320 },
