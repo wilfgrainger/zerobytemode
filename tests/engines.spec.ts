@@ -204,12 +204,12 @@ async function compressFixture(
     mimeType: fixture.mimeType,
     buffer: fixture.buffer,
   });
-  await page.getByRole("button", { name: "Compress batch" }).click();
+  await page.getByRole("button", { name: /^Compress \d+/ }).click();
 
   const preview = page.getByRole("button", { name: `Preview ${fixture.name}` });
   const queueItem = preview.locator("xpath=ancestor::li");
-  await expect(queueItem.getByText("done", { exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(queueItem.getByRole("button", { name: "Download", exact: true })).toBeVisible();
+  await expect(queueItem).toHaveAttribute("data-status", "done", { timeout: 60_000 });
+  await expect(queueItem.getByRole("button", { name: `Download ${fixture.name}`, exact: true })).toBeVisible();
 
   await expect
     .poll(
@@ -482,13 +482,13 @@ test.describe("local compression engine and format matrix", () => {
         buffer: fixture.buffer,
       })),
     );
-    await page.getByRole("button", { name: "Compress batch" }).click();
+    await page.getByRole("button", { name: /^Compress \d+/ }).click();
 
     for (const fixture of fixtures) {
       const item = page
         .getByRole("button", { name: `Preview ${fixture.name}` })
         .locator("xpath=ancestor::li");
-      await expect(item.getByText("done", { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(item).toHaveAttribute("data-status", "done", { timeout: 60_000 });
     }
     await expect(page.getByText("3 of 3 complete")).toBeVisible();
 
@@ -534,13 +534,14 @@ test.describe("local compression engine and format matrix", () => {
     await page.locator('input[type="file"]').setInputFiles({
       name: filename,
       mimeType: "image/png",
-      buffer: Buffer.from("not a valid image"),
+      // A PNG signature with nothing decodable after it: it passes intake and fails in the worker.
+      buffer: Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from("not a valid image")]),
     });
-    await page.getByRole("button", { name: "Compress batch" }).click();
+    await page.getByRole("button", { name: /^Compress \d+/ }).click();
 
     const item = page.getByRole("button", { name: `Preview ${filename}` }).locator("xpath=ancestor::li");
-    await expect(item.getByText("error", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(item.getByRole("button", { name: "Download", exact: true })).toHaveCount(0);
+    await expect(item).toHaveAttribute("data-status", "error", { timeout: 30_000 });
+    await expect(item.getByRole("button", { name: /^Download/ })).toHaveCount(0);
     await expect(item.getByText(/image|decode|bitmap|source/i)).toBeVisible();
   });
 });

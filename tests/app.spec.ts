@@ -76,7 +76,7 @@ test.describe("ZeroByteMode open local edition", () => {
     });
 
     await expect(page.getByText(/Skipped unsupported file: vector\.svg/)).toBeVisible();
-    await expect(page.getByText("Batch queue")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Batch queue" })).toHaveCount(0);
   });
 
   test("preview dialog traps focus and restores it when closed", async ({ page }) => {
@@ -139,9 +139,9 @@ test.describe("ZeroByteMode open local edition", () => {
       mimeType: "image/png",
       buffer: PNG,
     });
-    await page.getByRole("button", { name: "Compress batch" }).click();
+    await page.getByRole("button", { name: /^Compress \d+/ }).click();
     const item = page.getByRole("button", { name: "Preview boundary.png" }).locator("xpath=ancestor::li");
-    await expect(item.getByText(/^(done|error)$/)).toBeVisible({ timeout: 60_000 });
+    await expect(item).toHaveAttribute("data-status", /^(done|error)$/, { timeout: 60_000 });
     await page.waitForLoadState("networkidle");
 
     expect(forbidden).toEqual([]);

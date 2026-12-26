@@ -77,8 +77,14 @@ for (const dependency of [
   if (dependency in allDependencies) failures.push(`Forbidden dependency: ${dependency}`);
 }
 
+// The interface is page.tsx plus the components it composes. The vendored glass kit is third-party.
+const componentFiles = (await readdir("src/components", { recursive: true }))
+  .filter((path) => /\.tsx?$/.test(path) && !path.startsWith("liquid-glass"))
+  .map((path) => `src/components/${path}`);
+
 const sourceFiles = [
   "src/app/page.tsx",
+  ...componentFiles,
   "src/app/layout.tsx",
   "src/app/robots.ts",
   "src/app/sitemap.ts",
@@ -107,7 +113,9 @@ for (const [label, pattern] of [
   if (pattern.test(source)) failures.push(`Forbidden ${label} found in shipped source`);
 }
 
-const page = await readFile("src/app/page.tsx", "utf8");
+const page = (
+  await Promise.all(["src/app/page.tsx", ...componentFiles].map((path) => readFile(path, "utf8")))
+).join("\n");
 for (const marker of [
   "No account. No paywall.",
   "All unlocked",

@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { ReleaseStatus } from "../components/release-status";
 import "./globals.css";
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -8,7 +7,7 @@ const socialImage = {
   url: `${basePath}/og-image.png`,
   width: 1200,
   height: 630,
-  alt: "ZeroByteMode: compress images on your device. Rust and C codecs in WebAssembly, 0 bytes uploaded.",
+  alt: "ZeroByteMode: compress images on your device. Nothing is uploaded.",
 };
 // `next dev` evaluates source maps with eval(); the static export needs only WebAssembly compilation.
 const devEval = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
@@ -61,7 +60,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#e7e4dc",
+  themeColor: "#EDF1F4",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -100,7 +99,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body>
         {children}
-        <ReleaseStatus />
       </body>
     </html>
   );

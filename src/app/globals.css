@@ -5,46 +5,69 @@
    operating system cannot put light text on this page's light glass. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Seven-segment readout face. DSEG7 by keshikan, SIL Open Font License 1.1
-   (src/app/fonts/DSEG-LICENSE.txt). Bundled by the build: no other origin is contacted. */
+/* Schibsted Grotesk (everything you read) and Doto (edge codes and byte counts), both SIL Open
+   Font License 1.1 (src/app/fonts/*-LICENSE.txt). Bundled by the build: no other origin is
+   contacted. */
 @font-face {
-  font-family: "DSEG7";
-  src: url("./fonts/DSEG7Classic-Bold.woff2") format("woff2");
-  font-weight: 700;
+  font-family: "Schibsted Grotesk";
+  src: url("./fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 900;
   font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("./fonts/schibsted-grotesk-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Doto";
+  src: url("./fonts/doto-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2212;
+}
+@font-face {
+  font-family: "Doto";
+  src: url("./fonts/doto-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0;
 }
 
-/* One chassis, one signal colour.
-   chassis  #e7e4dc  warm off-white device surface
-   ink      #141412  text, keycaps, display glass
-   muted    #57544c  secondary text (6.0:1 on the chassis)
-   signal   #ff5a1f  safety orange: primary action, focus, progress and lit segments */
+/* Contact sheet: a photographer's light table.
+   lightbox   #edf1f4  the page, a cool backlit white
+   ink        #13212e  text, and at 92% the film base
+   grease     #c8102e  grease pencil: winner rings, primary action, errors
+   register   #006895  links and the focus ring
+   safelight  #f2b33d  on the dark film base only: edge codes and "grew" warnings */
 :root {
   color-scheme: light;
-  --chassis: #e7e4dc;
-  --panel: #efede6;
-  --ink: #141412;
-  --muted: #57544c;
-  --hairline: rgba(20, 20, 18, 0.16);
-  --signal: #ff5a1f;
-  --lcd: #161613;
-  --background: var(--chassis);
-  --foreground: var(--ink);
+  --lightbox: #edf1f4;
+  --ink: #13212e;
+  --muted: #3f4e5b;
+  --grease: #c8102e;
+  --register: #006895;
+  --safelight: #f2b33d;
+  --film: rgba(19, 33, 46, 0.92);
+  --film-text: #edf1f4;
+  --film-muted: #c3ced8;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-chassis: var(--chassis);
-  --color-panel: var(--panel);
+  --color-lightbox: var(--lightbox);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
-  --color-hairline: var(--hairline);
-  --color-signal: var(--signal);
-  --color-lcd: var(--lcd);
-  --font-sans: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Roboto Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
-  --font-seg: "DSEG7", ui-monospace, monospace;
+  --color-grease: var(--grease);
+  --color-register: var(--register);
+  --color-safelight: var(--safelight);
+  --color-film-muted: var(--film-muted);
+  --font-sans: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-edge: "Doto", ui-monospace, monospace;
 }
 
 /* Tailwind's preflight already sets border-box. Do not add unlayered `*` rules here: they
@@ -52,103 +75,110 @@
 
 html {
   scroll-behavior: smooth;
-  background: var(--chassis);
+  background: var(--lightbox);
 }
 
 body {
   margin: 0;
   min-height: 100vh;
   color: var(--ink);
+  background: var(--lightbox);
   font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  background: var(--chassis);
-}
-
-a,
-button,
-input,
-select,
-[role="radio"] {
-  outline-offset: 3px;
 }
 
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
+[tabindex]:focus-visible,
 [role="radio"]:focus-visible {
-  outline: 3px solid var(--signal);
+  outline: 3px solid var(--register);
+  outline-offset: 2px;
 }
 
 ::selection {
-  background: rgba(255, 90, 31, 0.28);
+  background: rgba(0, 104, 149, 0.25);
 }
 
-/* Silkscreen: the small printed labels on the chassis. */
-.silk {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* The display: dark glass under the chassis, lit segments in the signal colour. */
-.lcd {
-  background: var(--lcd);
-  box-shadow:
-    inset 0 2px 0 rgba(0, 0, 0, 0.5),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 1px 0 rgba(255, 255, 255, 0.7);
-}
-.seg {
-  display: inline-block;
-  font-family: var(--font-seg);
-  font-weight: 700;
+/* Dot-matrix type for edge codes and byte counts. It reads as printed pixels: never below 14px. */
+.edge {
+  font-family: var(--font-edge);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
-  white-space: nowrap;
-  color: var(--signal);
-  text-shadow: 0 0 10px rgba(255, 90, 31, 0.35);
 }
 
-/* Crop marks at the corners of the input well. */
-.crop {
-  background:
-    linear-gradient(var(--ink), var(--ink)) top left / 14px 2px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) top left / 2px 14px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) top right / 14px 2px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) top right / 2px 14px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) bottom left / 14px 2px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) bottom left / 2px 14px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) bottom right / 14px 2px no-repeat,
-    linear-gradient(var(--ink), var(--ink)) bottom right / 2px 14px no-repeat;
+/* The light table. The pixel blocks are inline (components/lightbox-grid.ts). */
+.lightbox {
+  background-color: #e3eaf0;
+}
+.table-join {
+  border-radius: 10px;
+}
+.drop-zone {
+  border-radius: 10px 10px 0 0;
+  border: 2px dashed transparent;
+  min-height: 11rem;
 }
 .drop-zone[data-dragging] {
-  background-color: rgba(255, 90, 31, 0.08);
+  border-color: var(--register);
+  background-color: #d3e5ee;
+}
+.settings {
+  border-radius: 0 0 10px 10px;
+}
+@media (max-width: 63.99rem) {
+  .table-join .drop-zone,
+  .table-join .settings {
+    background: transparent !important;
+  }
+}
+@media (min-width: 64rem) {
+  .drop-zone,
+  .settings {
+    border-radius: 10px;
+  }
+}
+/* A patch of clear table behind small print, so blocks never run through the letters. */
+.plate {
+  background: rgba(227, 234, 240, 0.92);
+  box-shadow: 0 0 0 3px rgba(227, 234, 240, 0.92);
+  border-radius: 1px;
 }
 
-/* A colour-coded strip under the keycaps, so the glass has colour to bend. */
-.keybed {
-  background:
-    linear-gradient(90deg, var(--signal) 0 33.4%, var(--ink) 33.4% 66.7%, #9c9789 66.7% 100%) bottom / 100% 6px no-repeat;
+.quality-tabs [role="radio"] {
+  min-height: 2.75rem;
+}
+.quality-tabs > [role="radio"] {
+  flex: 1;
+  color: var(--ink);
 }
 
-.checkerboard > figure {
-  background-color: #f4f2ec;
-  background-image:
-    linear-gradient(45deg, #dedad0 25%, transparent 25%),
-    linear-gradient(-45deg, #dedad0 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #dedad0 75%),
-    linear-gradient(-45deg, transparent 75%, #dedad0 75%);
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+.field {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 32px 0 12px;
+  border: 1px solid rgba(19, 33, 46, 0.55);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.field:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
-/* Quality fader: a native range (keyboard, forms and tests keep working) with a 44px target. */
-.zbm-range {
+/* Fine quality: a native range with a 44px target. */
+.quality-range {
   -webkit-appearance: none;
   appearance: none;
   display: block;
@@ -157,55 +187,172 @@ select:focus-visible,
   background: transparent;
   cursor: pointer;
 }
-.zbm-range:disabled {
+.quality-range:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
-.zbm-range::-webkit-slider-runnable-track {
+.quality-range::-webkit-slider-runnable-track {
   height: 6px;
-  border-radius: 1px;
-  background: linear-gradient(var(--signal), var(--signal)) 0 / var(--fill, 50%) 100% no-repeat, rgba(20, 20, 18, 0.18);
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 / var(--fill, 50%) 100% no-repeat,
+    rgba(19, 33, 46, 0.25);
 }
-.zbm-range::-moz-range-track {
+.quality-range::-moz-range-track {
   height: 6px;
-  border-radius: 1px;
-  background: rgba(20, 20, 18, 0.18);
+  border-radius: 3px;
+  background: rgba(19, 33, 46, 0.25);
 }
-.zbm-range::-moz-range-progress {
+.quality-range::-moz-range-progress {
   height: 6px;
-  border-radius: 1px;
-  background: var(--signal);
+  border-radius: 3px;
+  background: var(--ink);
 }
-.zbm-range::-webkit-slider-thumb {
+.quality-range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  margin-top: -13px;
-  width: 20px;
-  height: 32px;
-  border-radius: 3px;
-  border: 1px solid #000;
-  background: linear-gradient(#2a2a26, #141412) padding-box;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -14px 0 -13px var(--signal), 0 2px 4px rgba(0, 0, 0, 0.3);
+  margin-top: -11px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: var(--ink);
+  box-shadow: 0 1px 4px rgba(19, 33, 46, 0.45);
 }
-.zbm-range::-moz-range-thumb {
-  width: 20px;
-  height: 32px;
-  border-radius: 3px;
-  border: 1px solid #000;
-  background: #141412;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-}
-.zbm-range:focus-visible {
-  outline-offset: 0;
-  border-radius: 4px;
+.quality-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: var(--ink);
+  box-shadow: 0 1px 4px rgba(19, 33, 46, 0.45);
 }
 
-@keyframes zbm-blink {
-  50% {
-    opacity: 0.25;
+/* The film strip. Sprocket holes are punched with a radial gradient, so the light shows through
+   and the glass above can see them. */
+.film {
+  background: var(--film);
+  color: var(--film-text);
+  border-radius: 6px;
+}
+.sprockets {
+  height: 18px;
+  background-image: radial-gradient(ellipse 4.5px 5.5px at 50% 50%, #edf1f4 94%, rgba(237, 241, 244, 0) 100%);
+  background-size: 18px 18px;
+  /* A whole number of holes in every length of film, so frames side by side make one rail. */
+  background-repeat: round no-repeat;
+}
+/* On the dark base the blue ring carries a light halo so it stays visible. */
+.film :focus-visible,
+.preview :focus-visible {
+  outline: 3px solid var(--register);
+  outline-offset: 0;
+  box-shadow: 0 0 0 5px var(--film-text);
+}
+.film-button {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(237, 241, 244, 0.45);
+  border-radius: 999px;
+  color: var(--film-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.film-button:hover {
+  background: rgba(237, 241, 244, 0.12);
+}
+.film-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.busy-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--safelight);
+  animation: busy 0.9s steps(2, jump-none) infinite alternate;
+}
+@keyframes busy {
+  to {
+    opacity: 0.2;
   }
 }
-.led-busy {
-  animation: zbm-blink 0.9s steps(1) infinite;
+
+/* The dock: two bodies of glass 8px apart, over the film as it scrolls underneath. */
+.dock {
+  position: fixed;
+  z-index: 40;
+  left: 0;
+  right: 0;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.dock > * {
+  pointer-events: auto;
+}
+@media (min-width: 64rem) {
+  .dock {
+    position: sticky;
+    bottom: 16px;
+    margin-top: 12px;
+  }
+}
+html:has(.dock) {
+  scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+@media (max-width: 63.99rem) {
+  body:has(.dock) {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Before and after. */
+.preview {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  width: min(1040px, calc(100vw - 1rem));
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--film-text);
+}
+.preview::backdrop {
+  background: rgba(19, 33, 46, 0.82);
+}
+.preview[open] {
+  animation: preview-in 180ms ease-out;
+}
+@keyframes preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.checkerboard {
+  background-color: #f7f9fa;
+  background-image:
+    linear-gradient(45deg, #d5dde3 25%, transparent 25%),
+    linear-gradient(-45deg, #d5dde3 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d5dde3 75%),
+    linear-gradient(-45deg, transparent 75%, #d5dde3 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -216,36 +363,5 @@ select:focus-visible,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-/* Glass keycaps and the transport bar. These are unlayered, so they beat the kit's fallback
-   utilities: the colour shows before the glass draws and stays without WebGL2. Once the glass
-   is ready the kit clears the host background and draws the same colour as glass. */
-.key-signal {
-  color: var(--ink);
-}
-.key-signal:not([data-glass-ready]) {
-  background-color: var(--signal);
-  border-color: rgba(20, 20, 18, 0.4);
-}
-.batch-bar {
-  color: #f3f1ea;
-}
-.batch-bar:not([data-glass-ready]) {
-  background-color: rgba(20, 20, 18, 0.94);
-}
-
-/* While the transport bar is on screen, keep the end of the page and any focused control clear
-   of it. On phones the bar is fixed to the bottom (about 7rem tall when its buttons wrap). */
-html:has(.batch-bar) {
-  scroll-padding-bottom: 6.5rem;
-}
-@media (max-width: 1023.98px) {
-  html:has(.batch-bar) {
-    scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom));
-  }
-  body:has(.batch-bar) {
-    padding-bottom: calc(9rem + env(safe-area-inset-bottom));
   }
 }
