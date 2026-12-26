@@ -65,13 +65,15 @@ The page is a photographer's light table: a picker over a pixel-block picture dr
 | `compressor/intake.ts`, `compressor/format.ts` | Rejection messages (by name and content) and the wording of sizes and choices |
 | `drop-zone.tsx`, `settings-panel.tsx`, `film-strip.tsx`, `frame.tsx`, `action-dock.tsx` | The tool |
 | `preview-dialog.tsx` | Native `<dialog>` with the before/after split and its keyboard-operable handle |
-| `why-rust.tsx`, `why-rust-data.ts`, `privacy-note.tsx`, `release-status.tsx` | Codec list, benchmark table, privacy facts and release provenance |
+| `why-rust.tsx`, `privacy-note.tsx`, `release-status.tsx` | Codec list and benchmark figures (read from `src/lib/codecs.ts` and `src/lib/benchmark.ts`), privacy facts, release provenance and the licences link |
 
 A queued or encoding thumbnail is drawn as 8x blocks and resolves to the real output when that file finishes (`developing-thumb.tsx`); with reduced motion it swaps directly.
 
-The red ring marks a winner only: Auto-pilot compared two PNG encoders and the one kept is smaller than the input. The line under it gives both sizes. The worker reports the discarded Rust PNG's size only in its `Rust engine: N B …` log line, which `use-compressor.ts` reads; a field in `engineDetail` would be sturdier.
+The red ring marks a winner only: Auto-pilot compared two PNG encoders and the one kept is smaller than the input. The line under it gives both sizes, from `engineDetail.winner` and `engineDetail.loser`.
 
-Glass controls come from Liquid Glass UI (vendored unmodified in `src/components/liquid-glass/`), with UI SDK for keyboard and ARIA behaviour. They are limited to Choose images / Add more images, the quality preset (a radio group), Compress, the "Batch actions" toolbar and the compare handle. One shared WebGL2 context draws them from a local snapshot of the page's own DOM and makes no network request. The dock is a solid bar, sticky within the film's column, so no text reads through it and it rests under the last frame. `Clear` stays pinned at its right end: when the Compress button left the bar, `Clear` used to slide from under a click. Glass is not told when something beneath it changes, so `repaint-glass.ts` sends the kit's `glass-measure` event after the queue or the split moves. Without WebGL2 the controls keep a solid CSS look; with reduced motion their movement stops.
+The "Why Rust" summary words each ratio in `benchmark.ts` against Rust where it rounds, and shows where Rust is slower or larger without opening the full table.
+
+Glass controls come from Liquid Glass UI (vendored unmodified in `src/components/liquid-glass/`), with UI SDK for keyboard and ARIA behaviour. They are limited to Choose images / Add more images, the quality preset (a radio group), Compress, the "Batch actions" toolbar and the compare handle. One shared WebGL2 context draws them from a local snapshot of the page's own DOM and makes no network request. The dock is two bodies of ink glass with no plate under them, sticky within the film's column, so it rests under the last frame. `Clear` stays pinned at its right end: when the Compress button left the bar, `Clear` used to slide from under a click. Glass is not told when something beneath it changes, so `repaint-glass.ts` sends the kit's `glass-measure` event after the queue or the split moves. Without WebGL2 the controls keep a solid CSS look; with reduced motion their movement stops.
 
 Fonts are Schibsted Grotesk (text) and Doto (byte figures), self-hosted from `src/app/fonts/`.
 

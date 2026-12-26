@@ -1,10 +1,10 @@
+import { engineLineage } from "../lib/codecs";
 import { engineLabel } from "../lib/compression";
 import { explainResult, formatBytes, sizeChange } from "./compressor/format";
 import { FileStatus, ImageItem } from "./compressor/types";
 import { DevelopingThumb } from "./developing-thumb";
 import { GreaseRing } from "./grease-ring";
 import { CloseIcon, DownloadIcon, ToIcon } from "./icons";
-import { engineLanguage } from "./why-rust-data";
 
 const STATUS: Record<FileStatus, string> = {
   staged: "Ready",
@@ -27,11 +27,10 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
   const output = item.status === "done" ? item.outputSize : undefined;
   const change = output === undefined ? null : sizeChange(size, output, item.engineUsed);
   const encoder = item.status === "done" ? engineLabel(item.engineUsed) : null;
-  const language = engineLanguage(item.engineUsed);
   // The grease ring is for a winner only: two engines were compared, and the one kept is
   // smaller than the file that came in.
   const encoded = item.engineUsed !== "original-retained";
-  const won = Boolean(item.engineDetail?.comparedWith) && encoded && output !== undefined && output < size;
+  const won = Boolean(item.engineDetail?.loser) && encoded && output !== undefined && output < size;
   const why = explainResult(item);
 
   return (
@@ -39,6 +38,7 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
       className="flex min-w-0 flex-col"
       data-status={item.status}
       data-engine={item.engineUsed}
+      data-lineage={engineLineage(item.engineUsed) ?? undefined}
       data-winner={won || undefined}
       data-bytes-in={size}
       data-bytes-out={output}
@@ -85,7 +85,7 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
           )}
 
           {encoder && (
-            <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 pl-2">
+            <p className="mt-3 pl-2">
               <span className="relative inline-block text-[13px] font-semibold leading-[18px]">
                 {won && <GreaseRing />}
                 <span
@@ -95,15 +95,12 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
                   {encoder}
                 </span>
               </span>
-              {encoded && (language === "Rust" || language === "C") && !encoder.includes(language) && (
-                <span className="text-[13px] leading-[18px] text-film-muted">written in {language}</span>
-              )}
             </p>
           )}
           {why && (
             <p className="mt-2.5 text-[13px] leading-[18px] text-film-muted [overflow-wrap:anywhere]">
               {why}
-              {item.elapsedMs !== undefined && <span className="hidden sm:inline"> Took {Math.round(item.elapsedMs)} ms.</span>}
+              {item.elapsedMs !== undefined && <span> Took {Math.round(item.elapsedMs)} ms.</span>}
             </p>
           )}
           {change?.kind === "larger" && (

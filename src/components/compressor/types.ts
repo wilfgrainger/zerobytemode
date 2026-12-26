@@ -8,8 +8,9 @@ export interface EngineDetail {
   colours: number;
   psnr: number;
   lossless: boolean;
-  comparedWith?: { engine: string; size: number };
-  kept?: "rust" | "lossless";
+  /** Auto-pilot PNG only: the candidate it chose and the one it did not. */
+  winner?: { engine: string; size: number };
+  loser?: { engine: string; size: number };
 }
 
 export interface ImageItem {
@@ -22,8 +23,6 @@ export interface ImageItem {
   outputType?: string;
   engineUsed?: string;
   engineDetail?: EngineDetail;
-  /** Size of the Rust engine's PNG when Auto-pilot compared it, kept or not. */
-  rustSize?: number;
   request?: CompressionRequest;
   /** performance.now() when the worker took the file, and how long it took (readouts only). */
   startedAt?: number;

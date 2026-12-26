@@ -44,7 +44,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const preset = QUALITY_PRESETS.find((option) => option.quality === quality)?.value ?? null;
 
   return (
-    <section aria-label="Compression settings" className="card px-3 py-2 sm:px-4">
+    <section aria-label="Compression settings" className="card @container px-3 py-2 sm:px-4">
       {compact && (
         <div className="flex items-center justify-between gap-3 lg:hidden">
           <p className="min-w-0 text-[13px] leading-[18px]">
@@ -109,10 +109,11 @@ export function SettingsPanel(props: SettingsPanelProps) {
           style={{ "--fill": `${((quality - MIN_QUALITY) / (MAX_QUALITY - MIN_QUALITY)) * 100}%` } as CSSProperties}
         />
         <p id="quality-hint" className="text-[13px] leading-[18px] text-muted">
-          {locked ? "Settings are locked while this batch runs." : "Lower makes smaller files. OxiPNG is always lossless."}
+          {locked ? "Settings are locked while this batch runs." : "Lower makes smaller files. Lossless PNG ignores it."}
         </p>
 
-        <div className="mt-3 grid grid-cols-2 gap-3">
+        {/* Side by side only where the longest engine name still fits. */}
+        <div className="mt-3 grid grid-cols-1 gap-3 @min-[340px]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <div className="min-w-0">
             <label htmlFor="format" className="text-[13px] font-semibold leading-[18px]">Format</label>
             <span className="relative mt-1 block">

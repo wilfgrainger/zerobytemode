@@ -70,6 +70,9 @@ export function ReleaseStatus() {
         <a href={releaseInfo.manifestUrl} className={link}>
           Release manifest
         </a>
+        <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/licenses.txt`} className={link}>
+          Third-party licences
+        </a>
         <a href={releaseInfo.issuesUrl} target="_blank" rel="noreferrer" className={link}>
           Report an issue
         </a>

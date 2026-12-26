@@ -108,7 +108,8 @@ export function PreviewDialog({ item, opener, onClose }: PreviewDialogProps) {
         if (event.target === event.currentTarget) look();
       }}
     >
-      <div className="flex max-h-[calc(100dvh-1rem)] flex-col max-sm:h-full max-sm:max-h-full">
+      {/* On a phone the title, picture and hint sit together in the middle of the sheet. */}
+      <div className="flex max-h-[calc(100dvh-1rem)] flex-col max-sm:h-full max-sm:max-h-full max-sm:justify-center">
         <div className="flex items-center justify-between gap-4 px-4 py-3">
           <div className="min-w-0">
             <h2 id="preview-title" className="truncate text-[17px] font-semibold leading-6">
@@ -124,7 +125,7 @@ export function PreviewDialog({ item, opener, onClose }: PreviewDialogProps) {
           </button>
         </div>
 
-        <div className="flex min-h-0 justify-center px-2 pb-2 max-sm:flex-1 max-sm:items-center">
+        <div className="flex min-h-0 justify-center px-2 pb-2">
           <div
             ref={stageRef}
             className="checkerboard relative select-none overflow-hidden"

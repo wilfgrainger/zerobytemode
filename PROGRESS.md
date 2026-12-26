@@ -162,7 +162,8 @@ Next highest-value action: the redesigned page should take codec names from `src
 - Behaviour kept: cancel, worker restart, ZIP, per-batch settings snapshot and object URL cleanup. Added: content sniffing at intake (renamed and empty files are refused by name), paste, and a one-line reason for each output. Cancel and the settings lock now hold for the whole batch instead of dropping out between two files.
 - Evidence: 55 of 55 Chromium tests, repo check, lint, typecheck, static export and `git diff --check`. Looked at in Chromium at 360, 390, 820 and 1440 wide: no horizontal overflow, keyboard focus not hidden by the dock, solid controls without WebGL2. Sampled text contrast, labels over glass included, met AA at 390 and 1440.
 - Product Owner review, round two: solid sticky dock, compact picker and settings once files are queued, a quantised picture in place of the random tiles, rings only on compared winners with both sizes stated, full-height preview on phones and a two-line headline at 390px.
+- With the Rust codecs merged: "Why Rust" reads `codecs.ts` and `benchmark.ts` and states where Rust is slower or larger; both PNG candidates come from `engineDetail`; the dock is ink glass with no plate; the desktop batch figure is gone; encode time shows at every size; the footer links `/licenses.txt`.
 - `scripts/validate-repository.mjs` now reads product markers and forbidden patterns from `src/components/` as well as the page.
-- Remaining risks: not checked on a physical phone, Safari or Firefox; the benchmark table is empty until measured figures exist (`TODO(benchmark)` in `why-rust-data.ts`).
+- Remaining risks: not checked on a physical phone, Safari or Firefox.
 
-Next highest-value action: feed the benchmark table from `src/lib/benchmark.ts`, then add end-to-end journeys for drag and drop, cancel, ZIP contents and the four viewport sizes.
+Next highest-value action: end-to-end journeys for drag and drop, cancel, ZIP contents and the four viewport sizes.

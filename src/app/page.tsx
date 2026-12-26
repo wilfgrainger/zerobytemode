@@ -2,7 +2,6 @@
 
 import { DragEvent, useState } from "react";
 import { ActionDock } from "../components/action-dock";
-import { BatchSummary } from "../components/batch-summary";
 import { useCompressor } from "../components/compressor/use-compressor";
 import { DropZone } from "../components/drop-zone";
 import { FilmStrip } from "../components/film-strip";
@@ -48,7 +47,7 @@ export default function Home() {
               Compress images on your device. Nothing is uploaded.
             </h1>
             <p className="mt-2 max-w-[62ch] text-[16px] leading-6 text-muted">
-              Includes our own Rust PNG engine, compiled to WebAssembly, running in this tab.
+              Rust encoders for JPEG, PNG, WebP and AVIF run as WebAssembly in this tab.
             </p>
           </div>
 
@@ -74,7 +73,6 @@ export default function Home() {
                 locked={running}
                 compact={items.length > 0}
               />
-              <BatchSummary items={items} completed={completed} />
             </div>
 
             <div className="mt-1 min-w-0 lg:col-span-8 lg:row-start-2 lg:mt-0">

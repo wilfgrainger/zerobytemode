@@ -7,8 +7,8 @@ import { GlassButtonGroup, GlassButtonGroupItem } from "./liquid-glass/glass-but
 import { repaintGlass } from "./repaint-glass";
 
 /**
- * The batch controls, on a solid bar that stays at the bottom of the screen while the film is
- * in view and comes to rest under the last frame, so it covers nothing for good.
+ * The batch controls: ink glass that stays at the bottom of the screen while the film is in view
+ * and comes to rest under the last frame, so it covers nothing for good.
  */
 export function ActionDock({ compressor, hidden }: { compressor: Compressor; hidden: boolean }) {
   const { items, completed, compressible, batchSize, running, actionBusy, actionResetKey, workerStatus } = compressor;
@@ -59,7 +59,7 @@ export function ActionDock({ compressor, hidden }: { compressor: Compressor; hid
         <GlassActionButton
           size="lg"
           material="tinted"
-          className="bg-ink text-white"
+          className="dock-glass bg-ink text-white max-lg:flex-1"
           icon={<SqueezeIcon />}
           pendingLabel="Compressing"
           successLabel={someFailed ? "Finished" : "Compressed"}
@@ -71,21 +71,19 @@ export function ActionDock({ compressor, hidden }: { compressor: Compressor; hid
         >
           {`Compress ${count}`}
         </GlassActionButton>
-      ) : (
-        completed.length > 0 && (
-          <p className="whitespace-nowrap pl-3 text-[13px] leading-[18px]">
-            <span className="block text-muted">{saved < 0 ? "Grew by" : "Saved"}</span>{" "}
-            <span className="block font-semibold">{formatBytes(Math.abs(saved))}</span>
-          </p>
-        )
-      )}
+      ) : null}
       <GlassButtonGroup
-        material="clear"
-        tint={0.72}
+        material="tinted"
         size="lg"
         aria-label="Batch actions"
-        className="ml-auto"
+        className={`dock-glass bg-ink text-white ${acting ? "" : "max-lg:w-full"}`}
       >
+        {!acting && completed.length > 0 && (
+          <p className="mr-auto whitespace-nowrap pl-3 pr-4 text-[13px] leading-[18px]">
+            <span className="block font-normal text-film-muted">{saved < 0 ? "Grew by" : "Saved"}</span>{" "}
+            <span className="block">{formatBytes(Math.abs(saved))}</span>
+          </p>
+        )}
         {running ? (
           <GlassButtonGroupItem onClick={compressor.cancelCompression} className="!h-11 max-sm:!px-3">
             Cancel

@@ -540,9 +540,9 @@ test.describe("local compression engine and format matrix", () => {
     await expect(page.getByText("2 of 2 complete")).toBeVisible({ timeout: 60_000 });
 
     const frame = (name: string) => page.getByRole("button", { name: `Preview ${name}` }).locator("xpath=ancestor::li");
-    // The Rust PNG's size comes from the worker's log line, so this also guards that wording.
+    // Both candidates come from the worker's engineDetail.winner and engineDetail.loser.
     await expect(frame("compared.png")).toContainText(
-      /Rust (palette|exact) [\d.]+ (B|KB|MB) vs OxiPNG [\d.]+ (B|KB|MB)/,
+      /Rust (palette|exact) [\d.]+ (B|KB|MB) vs Rust lossless PNG [\d.]+ (B|KB|MB), kept (the palette|lossless)/,
     );
     await expect(frame("compared.png")).toHaveAttribute("data-winner", "true");
     await expect(frame("single.jpg")).not.toHaveAttribute("data-winner");
