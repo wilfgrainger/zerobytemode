@@ -210,6 +210,8 @@ export async function writeReport({ records: all, timings, native, images, corpu
     syntheticCorpus: !corpus,
     environment,
     qualityDefault: 82,
+    // The size of the composite behind each format's `large` times (see run.mjs).
+    ...(timings.results.large ? { largeImage: "6.3 MP" } : {}),
     formats: rows.map((row) => ({
       id: row.key,
       format: row.format,
@@ -219,6 +221,7 @@ export async function writeReport({ records: all, timings, native, images, corpu
       timeRatio: Number(row.timeRatio.toFixed(2)),
       rustMs: Math.round(row.photo.rust),
       baselineMs: Math.round(row.photo.c),
+      ...(row.large ? { large: { rustMs: Math.round(row.large.rust), baselineMs: Math.round(row.large.c) } } : {}),
       ...(row.graphic
         ? {
             graphic: {
@@ -226,6 +229,14 @@ export async function writeReport({ records: all, timings, native, images, corpu
               rustMs: Math.round(row.graphic.rust),
               baselineMs: Math.round(row.graphic.c),
             },
+          }
+        : {}),
+      // Lossy formats only: the size at equal score for each app quality setting.
+      ...(results[row.key].byQuality
+        ? {
+            byQuality: results[row.key].byQuality
+              .filter((at) => at.ratio !== null)
+              .map((at) => ({ quality: at.q, sizeRatio: Number(at.ratio.toFixed(2)) })),
           }
         : {}),
     })),
@@ -239,7 +250,9 @@ export async function writeReport({ records: all, timings, native, images, corpu
       ssimulacra2: Number(paletteMean("new", "score").toFixed(1)),
       previousSsimulacra2: Number(paletteMean("previous", "score").toFixed(1)),
     },
-    wasmBytes: Object.fromEntries(Object.entries(wasm).map(([codec, size]) => [codec, { raw: size.rust, gzip: size.rustGzip }])),
+    wasmBytes: Object.fromEntries(
+      Object.entries(wasm).map(([codec, size]) => [codec, { raw: size.rust, gzip: size.rustGzip, replacedRaw: size.c }]),
+    ),
   };
 
   const corpusLabel = corpus ? `Kodak photographs (${images.length})` : `Synthetic photo-like fixtures (${images.length})`;

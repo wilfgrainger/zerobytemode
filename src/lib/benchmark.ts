@@ -9,6 +9,7 @@ export const BENCHMARK = {
   "syntheticCorpus": false,
   "environment": "Chromium 145.0.7632.6, Node 22.23.5, Intel(R) Xeon(R) Processor @ 2.30GHz (4 cores), rustc 1.97.0",
   "qualityDefault": 82,
+  "largeImage": "6.3 MP",
   "formats": [
     {
       "id": "jpeg",
@@ -18,7 +19,33 @@ export const BENCHMARK = {
       "sizeRatio": 0.982,
       "timeRatio": 0.54,
       "rustMs": 37,
-      "baselineMs": 68
+      "baselineMs": 68,
+      "large": {
+        "rustMs": 659,
+        "baselineMs": 1684
+      },
+      "byQuality": [
+        {
+          "quality": 50,
+          "sizeRatio": 1.01
+        },
+        {
+          "quality": 65,
+          "sizeRatio": 1.01
+        },
+        {
+          "quality": 75,
+          "sizeRatio": 1.01
+        },
+        {
+          "quality": 82,
+          "sizeRatio": 0.98
+        },
+        {
+          "quality": 90,
+          "sizeRatio": 0.9
+        }
+      ]
     },
     {
       "id": "webp",
@@ -28,7 +55,33 @@ export const BENCHMARK = {
       "sizeRatio": 1,
       "timeRatio": 2.08,
       "rustMs": 90,
-      "baselineMs": 47
+      "baselineMs": 47,
+      "large": {
+        "rustMs": 1623,
+        "baselineMs": 779
+      },
+      "byQuality": [
+        {
+          "quality": 50,
+          "sizeRatio": 1
+        },
+        {
+          "quality": 65,
+          "sizeRatio": 1
+        },
+        {
+          "quality": 75,
+          "sizeRatio": 1
+        },
+        {
+          "quality": 82,
+          "sizeRatio": 1
+        },
+        {
+          "quality": 90,
+          "sizeRatio": 1
+        }
+      ]
     },
     {
       "id": "avif",
@@ -38,7 +91,33 @@ export const BENCHMARK = {
       "sizeRatio": 1.011,
       "timeRatio": 0.91,
       "rustMs": 459,
-      "baselineMs": 507
+      "baselineMs": 507,
+      "large": {
+        "rustMs": 7165,
+        "baselineMs": 7903
+      },
+      "byQuality": [
+        {
+          "quality": 50,
+          "sizeRatio": 1.1
+        },
+        {
+          "quality": 65,
+          "sizeRatio": 1.06
+        },
+        {
+          "quality": 75,
+          "sizeRatio": 1.03
+        },
+        {
+          "quality": 82,
+          "sizeRatio": 0.98
+        },
+        {
+          "quality": 90,
+          "sizeRatio": 0.91
+        }
+      ]
     },
     {
       "id": "pngLossless",
@@ -49,6 +128,10 @@ export const BENCHMARK = {
       "timeRatio": 0.63,
       "rustMs": 588,
       "baselineMs": 929,
+      "large": {
+        "rustMs": 1382,
+        "baselineMs": 13723
+      },
       "graphic": {
         "sizeRatio": 1.095,
         "rustMs": 225,
@@ -64,6 +147,10 @@ export const BENCHMARK = {
       "timeRatio": 7.76,
       "rustMs": 365,
       "baselineMs": 296,
+      "large": {
+        "rustMs": 7316,
+        "baselineMs": 6760
+      },
       "graphic": {
         "sizeRatio": 1,
         "rustMs": 780,
@@ -84,19 +171,23 @@ export const BENCHMARK = {
   "wasmBytes": {
     "png": {
       "raw": 150270,
-      "gzip": 68293
+      "gzip": 68293,
+      "replacedRaw": 164172
     },
     "jpeg": {
       "raw": 249870,
-      "gzip": 91319
+      "gzip": 91319,
+      "replacedRaw": 251524
     },
     "webp": {
       "raw": 434027,
-      "gzip": 178613
+      "gzip": 178613,
+      "replacedRaw": 345584
     },
     "avif": {
       "raw": 1230203,
-      "gzip": 413804
+      "gzip": 413804,
+      "replacedRaw": 3485872
     }
   }
 } as const;

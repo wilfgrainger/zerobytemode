@@ -162,6 +162,7 @@ test.describe("J10 results that do not shrink", { tag: "@responsive" }, () => {
       await expect(item).toHaveAttribute("data-status", "done");
       await expect(item).toHaveAttribute("data-engine", "original-retained");
       await expect(item.locator("[data-engine-label]")).toHaveText("original kept");
+      await expect(item.locator("[data-grease-ring]")).toHaveCount(0);
       await expect(item).not.toHaveAttribute("data-winner");
       await expect(item).toContainText(/original(,)? (bytes|so it is kept)|Neither beat your original/i);
       const saved = await downloadOf(page, item);

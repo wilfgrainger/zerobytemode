@@ -110,7 +110,10 @@ function matrix(combinations: Combination[]) {
           expect(size, saved.name).toEqual({ width: WIDTH, height: HEIGHT });
         }
 
-        // The ring is for a comparison won: Auto-pilot PNG that came out smaller.
+        // The ring marks the engine that produced the file; a kept original has none.
+        const ring = item.locator("[data-grease-ring]");
+        await expect(ring).toHaveCount((await item.getAttribute("data-engine")) === "original-retained" ? 0 : 1);
+        // "Winner" is for a comparison won: Auto-pilot PNG that came out smaller.
         const winner = engine === "autopilot" && output === "image/png" && saved.bytes.length < file.buffer.length;
         if (winner) {
           await expect(item).toHaveAttribute("data-winner", "true");

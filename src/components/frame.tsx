@@ -14,6 +14,18 @@ const STATUS: Record<FileStatus, string> = {
   error: "Failed",
 };
 
+/** A sentence whose numbers never wrap away from their units. */
+const unitsTogether = (text: string) =>
+  text.split(/(\d+(?:\.\d+)? (?:B|KB|MB|GB|dB)\b)/).map((part, index) =>
+    index % 2 ? (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
 interface FrameProps {
   item: ImageItem;
   onPreview: (opener: HTMLElement) => void;
@@ -27,9 +39,10 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
   const output = item.status === "done" ? item.outputSize : undefined;
   const change = output === undefined ? null : sizeChange(size, output, item.engineUsed);
   const encoder = item.status === "done" ? engineLabel(item.engineUsed) : null;
-  // The grease ring is for a winner only: two engines were compared, and the one kept is
-  // smaller than the file that came in.
+  // The grease ring marks the engine that produced the file; for Auto-pilot, the one it chose.
+  // A kept original has no such engine.
   const encoded = item.engineUsed !== "original-retained";
+  // Two engines were compared, and the one kept is smaller than the file that came in.
   const won = Boolean(item.engineDetail?.loser) && encoded && output !== undefined && output < size;
   const why = explainResult(item);
 
@@ -87,7 +100,7 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
           {encoder && (
             <p className="mt-3 pl-2">
               <span className="relative inline-block text-[13px] font-semibold leading-[18px]">
-                {won && <GreaseRing />}
+                {encoded && <GreaseRing />}
                 <span
                   className={`relative inline-block ${/^(browser|original)/.test(item.engineUsed ?? "") ? "first-letter:uppercase" : ""}`}
                   data-engine-label={item.engineUsed}
@@ -99,8 +112,13 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
           )}
           {why && (
             <p className="mt-2.5 text-[13px] leading-[18px] text-film-muted [overflow-wrap:anywhere]">
-              {why}
-              {item.elapsedMs !== undefined && <span> Took {Math.round(item.elapsedMs)} ms.</span>}
+              {unitsTogether(why)}
+              {item.elapsedMs !== undefined && (
+                <span>
+                  {" "}
+                  <span className="whitespace-nowrap">Took {Math.round(item.elapsedMs)} ms.</span>
+                </span>
+              )}
             </p>
           )}
           {change?.kind === "larger" && (

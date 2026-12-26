@@ -111,4 +111,4 @@ Each codec is a separate module, downloaded only when a job needs it.
 | webp | 434.0 kB | 178.6 kB | 345.6 kB |
 | avif | 1230.2 kB | 413.8 kB | 3485.9 kB |
 
-<!-- benchmark.ts sha256: a720e2136be14e735c710a3b405cbcbe5cbe12219dacc03fae7c34cac4335827 -->
+<!-- benchmark.ts sha256: e1d0c1109fc3de21d34bff2514bce8b7379aa8e47ca35e6a1fc5e4e607c8ab48 -->

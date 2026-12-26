@@ -222,7 +222,9 @@ summary::-webkit-details-marker {
 
 /* The film strip. Sprocket holes are punched with a radial gradient, so the light shows through
    and the glass above can see them. */
-.film {
+/* The results strip, and the "Why Rust" contact sheets cut from the same film. */
+.film,
+.contact-sheet {
   background: var(--film);
   color: var(--film-text);
   border-radius: 6px;

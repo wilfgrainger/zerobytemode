@@ -178,3 +178,12 @@ Next highest-value action: end-to-end journeys for drag and drop, cancel, ZIP co
 - Seen, not changed: Remove still drops keyboard focus to the page body; choosing another format on a fixed-format engine returns the engine to Auto-pilot rather than locking the format.
 
 Next highest-value action: read the first CI run for the Firefox and WebKit results and the job's duration.
+
+## Product Owner acceptance fixes (branch `claude/rust-redesign-1798243067`)
+
+- Outcome: "Why Rust" is rebuilt on film with Doto figures and grease-pencil rings (9.9× lossless PNG and 2.5× JPEG encode on the 6.3 MP composite, 2.8× smaller AVIF module, and 2.1× slower lossy WebP), downsides beside each. The AVIF row states quality 50 (10% larger) and speed 9 against 6. The full results stack on phones. Every produced file is ringed, and "Took N ms." stays together.
+- Evidence: the release gate with 165 of 165 browser tests; screenshots looked at at 360, 390, 820 and 1440 wide.
+- Data: `benchmark.ts` gains the 6.3 MP times, per-quality lossy size ratios and replaced module sizes. `bench/report.mjs` now emits them; the values were copied from the checked-in report and module files, not re-measured. `npm run bench -- --quick` ran through the changed generator.
+- Remaining risks: the 6.3 MP times are a single encode of one composite; not checked on a physical phone, Safari or Firefox.
+
+Next highest-value action: the next full `npm run bench` should reproduce the added fields.

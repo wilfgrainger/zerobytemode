@@ -1,10 +1,11 @@
-/** A grease-pencil circle drawn by hand around the winner: the stroke overshoots and crosses. */
+/** A grease-pencil circle drawn by hand: the stroke overshoots and crosses. */
 export function GreaseRing() {
   return (
     <svg
       viewBox="0 0 100 40"
       preserveAspectRatio="none"
       aria-hidden="true"
+      data-grease-ring=""
       className="pointer-events-none absolute -left-[11px] -top-[7px] h-[calc(100%+14px)] w-[calc(100%+22px)] overflow-visible text-grease"
     >
       <path
