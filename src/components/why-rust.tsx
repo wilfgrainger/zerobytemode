@@ -97,7 +97,7 @@ function headline() {
       rust: pngRust,
       c: pngC,
       cName: baselineName(png),
-      note: `But its files are ${sizeWords(png.sizeRatio)} on photographs and ${sizeWords(png.graphic.sizeRatio)} on a synthetic screenshot.`,
+      note: `On large images it tries fewer filter strategies than OxiPNG. Its files are ${sizeWords(png.sizeRatio)} on photographs and ${sizeWords(png.graphic.sizeRatio)} on a synthetic screenshot.`,
     },
     {
       ...versus(jpeg.large.rustMs, jpeg.large.baselineMs, ["faster", "slower"]),

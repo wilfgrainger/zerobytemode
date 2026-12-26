@@ -15,7 +15,8 @@ const core = (name: string, device: string) => ({
   name,
   testDir: "./tests/e2e",
   grep: /@core/,
-  use: { ...devices[device] },
+  // Keep the failed attempt's trace: these browsers only run in CI, so it is the only evidence.
+  use: { ...devices[device], trace: "retain-on-failure" as const },
 });
 
 export default defineConfig({
