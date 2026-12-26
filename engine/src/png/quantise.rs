@@ -6,10 +6,14 @@
 //! 3. The initial palette comes from repeatedly splitting the box with the largest squared
 //!    error along its widest axis; k-means then refines it, giving extra weight to colours
 //!    that are still badly served.
-//! 4. Every pixel is mapped to its nearest entry, with damped serpentine Floyd–Steinberg
+//! 4. If that leaves opaque pixels of a partly transparent image without a close opaque
+//!    entry, opaque and translucent colours get separate palettes that share the entries.
+//! 5. Every pixel is mapped to its nearest entry, with damped serpentine Floyd–Steinberg
 //!    error diffusion on fully opaque images.
 //!
 //! Everything is deterministic: the same input always gives the same palette.
+
+use std::ops::RangeInclusive;
 
 /// PSNR reported for an exact result.
 pub const EXACT_PSNR: f64 = 99.0;
@@ -23,6 +27,13 @@ const KMEANS_ROUNDS: usize = 16;
 
 /// Share of the remapping error carried to neighbouring pixels.
 const DITHER_STRENGTH: f32 = 0.5;
+
+/// Opaque pixels get palette entries of their own once an opaque colour is further than this
+/// (OKLab units) from every opaque entry: plainly a different colour, not quantisation error.
+const OPAQUE_MISMATCH: f32 = 0.1;
+
+/// How close (OKLab units) the reserved entries should come to every opaque colour.
+const OPAQUE_TOLERANCE: f32 = 0.05;
 
 pub struct Quantised {
     pub palette: Vec<[u8; 4]>,
@@ -126,9 +137,11 @@ struct Entry {
     weight: f32,
 }
 
-fn histogram(rgba: &[u8], space: &Space) -> Vec<Entry> {
+/// Histogram of the pixels whose alpha is in `alpha`.
+fn histogram(rgba: &[u8], space: &Space, alpha: RangeInclusive<u8>) -> Vec<Entry> {
     use std::collections::HashMap;
-    let visible = rgba.chunks_exact(4).filter(|p| p[3] != 0).count();
+    let pixels = || rgba.chunks_exact(4).filter(|p| alpha.contains(&p[3]));
+    let visible = pixels().count();
     // An odd step does not line up with even image widths.
     let step = if visible <= HISTOGRAM_SAMPLES {
         1
@@ -136,7 +149,7 @@ fn histogram(rgba: &[u8], space: &Space) -> Vec<Entry> {
         visible.div_ceil(HISTOGRAM_SAMPLES) | 1
     };
     let mut buckets: HashMap<u32, (u32, [u32; 4])> = HashMap::new();
-    for px in rgba.chunks_exact(4).filter(|p| p[3] != 0).step_by(step) {
+    for px in pixels().step_by(step) {
         let key = u32::from(px[0] >> 2)
             | u32::from(px[1] >> 2) << 6
             | u32::from(px[2] >> 2) << 12
@@ -385,6 +398,51 @@ fn palette_for(entries: &mut [Entry], colours: usize) -> Vec<[u8; 4]> {
         .collect()
 }
 
+/// Rebuild `palette` with entries reserved for opaque pixels if any opaque colour has no close
+/// opaque entry. A small opaque region carries too little weight to win an entry in the shared
+/// palette; its pixels would turn translucent or take an unrelated opaque colour.
+fn reserve_opaque(rgba: &[u8], space: &Space, target: usize, palette: &mut Vec<[u8; 4]>) {
+    let mut opaque = histogram(rgba, space, 255..=255);
+    let points: Vec<Point> = palette.iter().map(|&c| space.point(c)).collect();
+    let current = Nearest::new(&points, (0..palette.len()).filter(|&i| palette[i][3] == 255));
+    let served = !current.order.is_empty()
+        && opaque
+            .iter()
+            .map(|e| distance(&e.point, &points[current.find(&e.point)]))
+            .all(|d| d <= OPAQUE_MISMATCH * OPAQUE_MISMATCH);
+    if served {
+        return;
+    }
+
+    // Entries that bring every opaque colour within the tolerance, up to a quarter of the
+    // palette; or the opaque pixels' share of the image's weight if that is more.
+    let mut needed = 0;
+    let mut distances = vec![f32::INFINITY; opaque.len()];
+    while needed < target / 4 {
+        let worst = (0..opaque.len()).fold(0, |w, i| if distances[i] > distances[w] { i } else { w });
+        if distances[worst] <= OPAQUE_TOLERANCE * OPAQUE_TOLERANCE {
+            break;
+        }
+        let centre = opaque[worst].point;
+        for (d, entry) in distances.iter_mut().zip(&opaque) {
+            *d = d.min(distance(&entry.point, &centre));
+        }
+        needed += 1;
+    }
+    let mut translucent = histogram(rgba, space, 1..=254);
+    let weight = |entries: &[Entry]| entries.iter().map(|e| f64::from(e.weight)).sum::<f64>();
+    let share = weight(&opaque) / (weight(&opaque) + weight(&translucent));
+    let reserved = needed
+        .max((share * target as f64) as usize)
+        .clamp(1, target.saturating_sub(1).max(1));
+
+    *palette = palette_for(&mut opaque, reserved);
+    let rest = target - palette.len();
+    if rest > 0 {
+        palette.extend(palette_for(&mut translucent, rest));
+    }
+}
+
 /// Reduce to at most `colours` RGBA colours.
 ///
 /// Fully transparent pixels get one reserved, exactly transparent palette entry. Error
@@ -395,12 +453,15 @@ pub fn quantise(rgba: &[u8], width: usize, colours: usize, dither: bool) -> Quan
     let has_transparent = alpha().any(|a| a == 0);
     let opaque = alpha().all(|a| a == 255);
     let space = Space::new();
-    let mut entries = histogram(rgba, &space);
+    let mut entries = histogram(rgba, &space, 1..=255);
     let target = colours
         .saturating_sub(usize::from(has_transparent))
         .clamp(1, 255);
     let mut palette = palette_for(&mut entries, target);
     drop(entries);
+    if alpha().any(|a| a == 255) && alpha().any(|a| (1..=254).contains(&a)) {
+        reserve_opaque(rgba, &space, target, &mut palette);
+    }
 
     // An image can be entirely transparent; then the reserved entry below is all there is.
     let mut indices = if palette.is_empty() {

@@ -1,8 +1,15 @@
 //! JPEG through `mozjpeg-rs`, a Rust port of MozJPEG (progressive, trellis quantisation,
-//! optimised Huffman tables, 4:2:0 chroma). Quality has the same meaning as MozJPEG's.
+//! optimised Huffman tables).
+//!
+//! Compared with the `@jsquash/jpeg` (MozJPEG) defaults this replaced:
+//! * the same: the 1–100 quality scale, the base quantisation tables it scales, and the
+//!   chroma sampling chosen from it (see [`subsampling_for_quality`]);
+//! * different: MozJPEG tries several progressive scan scripts and keeps the smallest; this
+//!   encoder writes one fixed script, which is faster and usually a few percent larger. The
+//!   files are therefore not byte-identical at the same quality.
 
 use crate::{check_input, MAX_PIXELS};
-use mozjpeg_rs::{Encoder, Preset};
+use mozjpeg_rs::{Encoder, Preset, Subsampling};
 use wasm_bindgen::prelude::*;
 
 /// JPEG stores each dimension in 16 bits.
@@ -23,11 +30,23 @@ pub fn encode_jpeg_native(
     quality: u8,
 ) -> Result<Vec<u8>, String> {
     check_input(rgba, width, height, MAX_JPEG_SIDE, MAX_PIXELS)?;
+    let quality = quality.clamp(1, 100);
     let rgb = flatten_onto_white(rgba);
     Encoder::new(Preset::ProgressiveBalanced)
-        .quality(quality.clamp(1, 100))
+        .quality(quality)
+        .subsampling(subsampling_for_quality(quality))
         .encode_rgb(&rgb, width, height)
         .map_err(|error| format!("JPEG encoding failed: {error}"))
+}
+
+/// MozJPEG's own rule: full chroma from quality 90, half horizontally from 80, otherwise half
+/// in both directions.
+fn subsampling_for_quality(quality: u8) -> Subsampling {
+    match quality {
+        90.. => Subsampling::S444,
+        80.. => Subsampling::S422,
+        _ => Subsampling::S420,
+    }
 }
 
 fn flatten_onto_white(rgba: &[u8]) -> Vec<u8> {

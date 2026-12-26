@@ -239,3 +239,62 @@ fn encoding_is_deterministic() {
     let b = compress_png_native(&rgba, 200, 150, 75, true).unwrap();
     assert_eq!(a.bytes(), b.bytes());
 }
+
+/// A busy translucent field (alpha 190 to 249 by row) with small opaque square blocks.
+fn translucent_field_with_blocks(size: usize, blocks: &[[u8; 3]]) -> Vec<u8> {
+    let (w, h) = (600usize, 400usize);
+    let mut rgba = photo(w as u32, h as u32, false);
+    for (y, row) in rgba.chunks_exact_mut(w * 4).enumerate() {
+        for px in row.chunks_exact_mut(4) {
+            px[3] = (190 + y * 60 / h) as u8;
+        }
+    }
+    for (n, &[r, g, b]) in blocks.iter().enumerate() {
+        for y in 200..200 + size {
+            for x in 0..size {
+                let at = (y * w + 60 + n * 70 + x) * 4;
+                rgba[at..at + 4].copy_from_slice(&[r, g, b, 255]);
+            }
+        }
+    }
+    rgba
+}
+
+#[test]
+fn small_opaque_regions_in_a_translucent_image_keep_opacity_and_colour() {
+    const RED: [u8; 3] = [255, 0, 0];
+    let several = [RED, [0, 255, 0], [255, 255, 255], [0, 0, 0], [0, 0, 255]];
+    for blocks in [&[RED][..], &several[..]] {
+        for size in [4, 12] {
+            for quality in [10, 60, 82] {
+                let rgba = translucent_field_with_blocks(size, blocks);
+                let out = compress_png_native(&rgba, 600, 400, quality, true).unwrap();
+                assert!(!out.lossless());
+                assert!(out.colours() as usize <= palette_size_for_quality(quality));
+                let (_, _, decoded) = decode(out.bytes());
+                for (src, dst) in rgba.chunks_exact(4).zip(decoded.chunks_exact(4)) {
+                    if src[3] == 255 {
+                        let label = format!("{size}px, {} blocks, q{quality}", blocks.len());
+                        assert_eq!(dst, src, "{label}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_opaque_region_is_not_recoloured_to_the_only_opaque_entry() {
+    // A large opaque blue area claims an opaque entry; the small red block needs its own.
+    let mut rgba = translucent_field_with_blocks(12, &[[255, 0, 0]]);
+    for px in rgba.chunks_exact_mut(4).take(600 * 100) {
+        px.copy_from_slice(&[0, 0, 255, 255]);
+    }
+    let out = compress_png_native(&rgba, 600, 400, 82, true).unwrap();
+    let (_, _, decoded) = decode(out.bytes());
+    for (src, dst) in rgba.chunks_exact(4).zip(decoded.chunks_exact(4)) {
+        if src[3] == 255 {
+            assert_eq!(dst, src);
+        }
+    }
+}

@@ -58,3 +58,37 @@ fn awkward_sizes_and_random_content_encode_and_decode() {
         }
     }
 }
+
+/// Luma and chroma sampling factors from the frame header (0x21 means 2 across, 1 down).
+fn sampling(bytes: &[u8]) -> [u8; 3] {
+    let mut at = 2;
+    while !(0xc0..=0xc2).contains(&bytes[at + 1]) {
+        at += 2 + usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+    }
+    [bytes[at + 11], bytes[at + 14], bytes[at + 17]]
+}
+
+#[test]
+fn chroma_sampling_follows_quality_as_in_the_replaced_encoder() {
+    // Read from the frame headers written by @jsquash/jpeg 1.6.0 at every quality.
+    let rgba = photo(64, 64, false);
+    for quality in 1..=100u8 {
+        let luma = match quality {
+            90.. => 0x11,
+            80.. => 0x21,
+            _ => 0x22,
+        };
+        let bytes = encode_jpeg_native(&rgba, 64, 64, quality).unwrap();
+        assert_eq!(sampling(&bytes), [luma, 0x11, 0x11], "q{quality}");
+    }
+}
+
+#[test]
+fn high_quality_keeps_single_pixel_colour_detail() {
+    let rgba: Vec<u8> = (0..64 * 64)
+        .flat_map(|i| if i % 2 == 0 { [255, 0, 0, 255] } else { [0, 0, 255, 255] })
+        .collect();
+    let (_, _, decoded) = decode(&encode_jpeg_native(&rgba, 64, 64, 92).unwrap());
+    let psnr = psnr_on_white(&rgba, &decoded);
+    assert!(psnr > 30.0, "{psnr:.1} dB");
+}
