@@ -21,29 +21,29 @@ flowchart LR
     User --> FileAPI --> UI --> Worker --> Codec --> Blob --> Download
 ```
 
-All image bytes remain inside the browser process. The page passes `File` objects to `src/app/compressor.worker.ts`. The browser Web Worker selects or runs one of:
+All image bytes remain inside the browser process. The page passes `File` objects to `src/app/compressor.worker.ts`, which decodes them with the browser (createImageBitmap and OffscreenCanvas) and encodes the RGBA pixels with one of the Rust codecs below. The browser's native canvas encoder is used only if a Rust codec fails, and the result says so (`engineUsed`).
 
-- the ZeroByte Rust engine (`engine/`, see below) for PNG;
-- MozJPEG through `@jsquash/jpeg`;
-- OxiPNG through `@jsquash/oxipng`;
-- libwebp through `@jsquash/webp`;
-- libavif through `@jsquash/avif`;
-- the browser's native canvas encoder as a fallback.
+## Rust codecs
 
-## ZeroByte Rust engine
+`engine/` is a first-party crate (MIT) with one Cargo feature per output format. `npm run build:engine` builds each feature as its own module (`wasm32-unknown-unknown` with `simd128`, wasm-bindgen `web` target, binaryen `wasm-opt -O3`) into `src/engine-wasm/`; webpack emits each `.wasm` as a hashed same-origin asset, so it loads under the existing `connect-src 'self'` and `'wasm-unsafe-eval'` CSP. The worker imports a module only when a job needs it. The generated files are not committed: both CI jobs install the pinned toolchain (`engine/rust-toolchain.toml`) and the checksum-verified wasm-bindgen release, and build from source.
 
-`engine/` is a first-party Rust crate compiled to WebAssembly (`wasm32-unknown-unknown`, wasm-bindgen `web` target, then binaryen `wasm-opt -O3`). `npm run build:engine` writes the generated module to `src/engine-wasm/`; webpack emits its `.wasm` as a hashed same-origin asset under `/_next/static/media/`, so it loads under the existing `connect-src 'self'` and `'wasm-unsafe-eval'` CSP. The generated files are not committed: both CI jobs install the pinned toolchain (`engine/rust-toolchain.toml`) and the checksum-verified wasm-bindgen release, run `cargo test`, and build the engine from source.
+| Output | `engineUsed` | Encoder | Settings |
+| --- | --- | --- | --- |
+| JPEG | `mozjpeg` | mozjpeg-rs (BSD-3-Clause) | progressive, trellis quantisation; transparency flattened onto white; sides to 65,535 |
+| WebP | `webp`, `webp-lossless` | libwebp-rs (BSD-3-Clause), a port of libwebp | lossy at the chosen quality, lossless at 100; sides to 16,383 |
+| AVIF | `avif` | ravif and rav1e (BSD) | speed 9, 10-bit, one thread; the app's quality is mapped to ravif's scale (`engine/src/avif.rs`); to 40 MP |
+| Palette PNG | `rust` | zbm-engine quantiser and PNG writer, zlib-rs | at most 256 colours (16 at quality 1); quality 95 and above is lossless; to 40 MP |
+| Lossless PNG | `oxipng` | zbm-engine PNG writer, zlib-rs | colour-type reduction, filter search, zlib level 9 |
 
-The browser still decodes images (createImageBitmap and OffscreenCanvas). The worker passes RGBA bytes, width, height and quality to the engine, which returns a complete PNG:
+The ids `mozjpeg` and `oxipng` are unchanged from the C codecs they replaced, so stored choices and tests keep working; labels name the Rust implementation, and `src/lib/codecs.ts` lists crate, version and licence for the page.
 
-- `compressPng`: palette quantisation to at most 256 colours (16 at the lowest quality) with the exoquant quantiser and k-means refinement, Floyd–Steinberg dithering on fully opaque images, one exact transparent entry for fully transparent pixels, opaque pixels kept opaque, then the smallest bit depth, a filter-strategy search and maximum-effort zlib (miniz_oxide). Images with 256 colours or fewer are stored exactly. Quality 95 and above is lossless.
-- `optimisePngLossless`: colour-type reduction (greyscale, dropped alpha, exact palette) with the same filter search.
+Palette PNG (`compressPng`): colours are clustered in OKLab with alpha, split by variance and refined with k-means with extra weight on badly matched colours; Floyd–Steinberg dithering runs on fully opaque images only; fully transparent pixels share one exact entry and opaque pixels stay opaque. Images with 256 colours or fewer are stored exactly.
 
-It runs on one thread, uses no SharedArrayBuffer (GitHub Pages cannot send COOP/COEP headers), contains no C code and has no network, filesystem or browser-API bindings; `npm run repo:check` enforces this and the dependency allowlist.
+Constraints: one thread and no SharedArrayBuffer (GitHub Pages cannot send COOP/COEP headers), no C code, no network, filesystem or browser-API bindings; rayon is linked through rav1e but runs on the calling thread. The modules need WebAssembly SIMD (Chrome 91, Firefox 89, Safari 16.4); older browsers fall back to their native encoders. After a trap, or an image above 12 MP, the module instance is replaced so its memory is released. Images above 100 MP are rejected before decoding. `npm run repo:check` enforces the dependency allowlist, a permissive licence for every linked crate, no C bindings, and that `public/licenses.txt` (generated by `npm run licences`) covers exactly what is built.
 
-Auto-pilot with PNG output runs the Rust engine and lossless OxiPNG on the same decoded pixels and keeps the Rust PNG only if it is exact and smaller, or at most 85% of the OxiPNG size with a PSNR of at least `20 + 10 × quality` dB (`src/lib/rust-engine.ts`). At quality 95 and above it does not quantise. The worker reports which engine produced the result and what it was compared with.
+Auto-pilot with PNG output runs the palette and lossless encoders on the same decoded pixels and keeps the palette PNG only if it is exact and smaller, or at most 85% of the lossless size with a PSNR of at least `20 + 10 × quality` dB (`src/lib/rust-engine.ts`). A same-format result that is not smaller than the original is discarded and the original is kept.
 
-Licences: the engine is MIT. Its runtime dependencies are exoquant (MIT), miniz_oxide (MIT/Zlib/Apache-2.0), crc32fast and wasm-bindgen (MIT/Apache-2.0). libimagequant (`imagequant`) was not used: it is GPL-3.0-or-later (or commercial), so shipping it would place the distributed application under the GPL, which this MIT repository does not do. quantette (MIT/Apache-2.0) was not used because it does not handle alpha. oxipng was not used inside the engine because it requires libdeflate, which is C. AVIF stays on libavif: in Node, rav1e via ravif (1.3 MB WASM) took 8.1 s for a 1920×1080 image at speed 6 against 2.4 s for the bundled libavif.
+Measurements against the replaced C codecs are in `docs/BENCHMARKS.md` (`npm run bench`). Not used: `zenjpeg`, `zenwebp`, `zenavif`, `zenquant` and `jpegli-rs` (AGPL), `imagequant` (GPL) and `dssim-core` (AGPL), because shipping them would change the licence of the distributed application; `jpeg-encoder` (15–20% larger files at equal quality) and `webp-rust` (34–47% larger, and some files did not decode) on measurement. The `@jsquash/*` packages remain as development dependencies, only as benchmark baselines.
 
 ## Output
 

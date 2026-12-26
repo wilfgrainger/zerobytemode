@@ -1,32 +1,9 @@
-use super::*;
+//! The PNG encoder: exact round-trips, lossy quality, alpha and palette behaviour.
 
-/// Deterministic photo-like RGBA: smooth multi-frequency colour fields plus sensor-like noise.
-pub(crate) fn photo(width: u32, height: u32, alpha: bool) -> Vec<u8> {
-    let mut seed = 0x1234_5678u32;
-    let mut out = Vec::with_capacity((width * height * 4) as usize);
-    for y in 0..height {
-        for x in 0..width {
-            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            let noise = f64::from((seed >> 24) % 13) - 6.0;
-            let (fx, fy) = (f64::from(x), f64::from(y));
-            let r = 128.0 + 90.0 * (fx / 37.0).sin() * (fy / 53.0).cos() + noise;
-            let g = 110.0 + 70.0 * ((fx + fy) / 61.0).sin() + 30.0 * (fy / 11.0).sin() + noise;
-            let b = 140.0 + 80.0 * (fx / 23.0 - fy / 41.0).cos() + noise;
-            let a = if alpha {
-                (255.0 * (fx / f64::from(width))).round()
-            } else {
-                255.0
-            };
-            out.extend_from_slice(&[
-                r.clamp(0.0, 255.0) as u8,
-                g.clamp(0.0, 255.0) as u8,
-                b.clamp(0.0, 255.0) as u8,
-                a as u8,
-            ]);
-        }
-    }
-    out
-}
+mod common;
+
+use common::{max_alpha_error, photo, psnr_on_white, random_image, Rng, AWKWARD_SIZES};
+use zbm_engine::png::*;
 
 fn decode(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
@@ -192,54 +169,73 @@ fn lower_quality_means_fewer_colours() {
 }
 
 #[test]
-fn rejects_bad_input() {
-    assert!(compress_png_native(&[], 0, 0, 80, true).is_err());
-    assert!(compress_png_native(&[0; 12], 2, 2, 80, true).is_err());
-    assert!(compress_png_native(&[0; 4], 10_000, 10_000, 80, true).is_err());
-}
+fn awkward_sizes_and_random_content_round_trip() {
+    let mut rng = Rng::new(1);
+    for (width, height) in AWKWARD_SIZES {
+        for round in 0..6 {
+            let rgba = random_image(&mut rng, width, height);
+            let label = format!("{width}x{height} round {round}");
+            let exact = optimise_png_lossless_native(&rgba, width, height).unwrap();
+            let (w, h, decoded) = decode(exact.bytes());
+            assert_eq!((w, h), (width, height), "{label}");
+            assert_eq!(decoded, rgba, "{label}: lossless must be exact");
 
-/// `cargo test --release -- --ignored --nocapture bench` prints native timings.
-#[test]
-#[ignore]
-fn bench() {
-    for (w, h) in [(320u32, 240u32), (1280, 720), (1920, 1080)] {
-        let rgba = photo(w, h, false);
-        let t = std::time::Instant::now();
-        let lossless = optimise_png_lossless_native(&rgba, w, h).unwrap();
-        let t1 = t.elapsed();
-        let t = std::time::Instant::now();
-        let lossy = compress_png_native(&rgba, w, h, 82, true).unwrap();
-        let t2 = t.elapsed();
-        println!(
-            "{w}x{h}: lossless {} B in {:?}; lossy {} B ({} colours, {:.1} dB) in {:?}",
-            lossless.bytes().len(),
-            t1,
-            lossy.bytes().len(),
-            lossy.colours(),
-            lossy.psnr(),
-            t2
-        );
-    }
-}
-
-#[test]
-fn lookup_tables_match_exoquant_colourspace() {
-    use exoquant::{Color, ColorSpace, SimpleColorSpace};
-    let colourspace = SimpleColorSpace::default();
-    let lut = quantise::Lut::new(&colourspace);
-    let mut seed = 7u32;
-    for _ in 0..10_000 {
-        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-        let [r, g, b, a] = seed.to_le_bytes();
-        let expected = colourspace.to_float(Color::new(r, g, b, a));
-        let actual = lut.to_float(&[r, g, b, a]);
-        for (x, y) in [
-            (expected.r, actual.r),
-            (expected.g, actual.g),
-            (expected.b, actual.b),
-            (expected.a, actual.a),
-        ] {
-            assert!((x - y).abs() < 1e-12, "{r},{g},{b},{a}: {x} vs {y}");
+            let quality = 1 + rng.below(94) as u8;
+            let lossy = compress_png_native(&rgba, width, height, quality, true).unwrap();
+            let (w, h, decoded) = decode(lossy.bytes());
+            assert_eq!((w, h), (width, height), "{label}");
+            for (src, dst) in rgba.chunks_exact(4).zip(decoded.chunks_exact(4)) {
+                if src[3] == 0 {
+                    assert_eq!(dst[3], 0, "{label}: clear stays clear");
+                }
+                if src[3] == 255 {
+                    assert_eq!(dst[3], 255, "{label}: opaque stays opaque");
+                }
+            }
         }
     }
+}
+
+#[test]
+fn many_colour_images_stay_within_256_entries() {
+    let mut rng = Rng::new(2);
+    for alpha in [false, true] {
+        let mut rgba = photo(96, 80, alpha);
+        // Sprinkle fully transparent pixels so the reserved entry is needed.
+        for i in 0..200 {
+            let at = rng.below(96 * 80) as usize * 4;
+            rgba[at..at + 4].copy_from_slice(&[i as u8, 0, 0, 0]);
+        }
+        let out = compress_png_native(&rgba, 96, 80, 80, true).unwrap();
+        assert!(!out.lossless());
+        assert!(out.colours() <= 256, "{}", out.colours());
+        let (_, _, decoded) = decode(out.bytes());
+        assert!(psnr_on_white(&rgba, &decoded) > 30.0);
+        assert!(max_alpha_error(&rgba, &decoded) <= 24);
+    }
+}
+
+#[test]
+fn a_fully_transparent_image_with_many_hidden_colours_works() {
+    let rgba: Vec<u8> = (0..64 * 64u32)
+        .flat_map(|i| [(i % 256) as u8, (i / 256) as u8, (i % 7) as u8, 0])
+        .collect();
+    let out = compress_png_native(&rgba, 64, 64, 60, true).unwrap();
+    let (_, _, decoded) = decode(out.bytes());
+    assert!(decoded.chunks_exact(4).all(|p| p[3] == 0));
+}
+
+#[test]
+fn large_images_use_the_sampled_filter_search_and_round_trip() {
+    let rgba = photo(1100, 700, false);
+    let out = optimise_png_lossless_native(&rgba, 1100, 700).unwrap();
+    assert_eq!(decode(out.bytes()).2, rgba);
+}
+
+#[test]
+fn encoding_is_deterministic() {
+    let rgba = photo(200, 150, true);
+    let a = compress_png_native(&rgba, 200, 150, 75, true).unwrap();
+    let b = compress_png_native(&rgba, 200, 150, 75, true).unwrap();
+    assert_eq!(a.bytes(), b.bytes());
 }

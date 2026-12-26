@@ -314,28 +314,28 @@ const explicitEngines: Array<{
     expectedEngine: ["rust", "rust-lossless"],
   },
   {
-    label: "MozJPEG",
+    label: "JPEG (mozjpeg-rs)",
     engine: "mozjpeg",
     format: "image/jpeg",
     expectedType: "image/jpeg",
     expectedEngine: "mozjpeg",
   },
   {
-    label: "OxiPNG",
+    label: "lossless PNG",
     engine: "oxipng",
     format: "image/png",
     expectedType: "image/png",
     expectedEngine: "oxipng",
   },
   {
-    label: "libwebp",
+    label: "WebP (libwebp-rs)",
     engine: "webp",
     format: "image/webp",
     expectedType: "image/webp",
     expectedEngine: "webp",
   },
   {
-    label: "libavif",
+    label: "AVIF (ravif)",
     engine: "avif",
     format: "image/avif",
     expectedType: "image/avif",
@@ -385,7 +385,7 @@ test.describe("local compression engine and format matrix", () => {
       {
         fixture: await makeCanvasFixture(page, "image/png", "auto-source.png", 1, 64 * 1024),
         expectedType: "image/png",
-        // PNG Auto-pilot compares the Rust palette encoder with lossless OxiPNG and keeps one.
+        // PNG Auto-pilot compares the palette encoder with the lossless one and keeps one.
         expectedEngine: ["oxipng", "rust", "rust-lossless"],
       },
       {
@@ -396,7 +396,7 @@ test.describe("local compression engine and format matrix", () => {
       {
         fixture: await makeCanvasFixture(page, "image/webp", "auto-source.webp", 1, 64 * 1024),
         expectedType: "image/webp",
-        expectedEngine: "browser",
+        expectedEngine: "webp",
       },
     ];
 
@@ -442,7 +442,7 @@ test.describe("local compression engine and format matrix", () => {
     expect(second.outputSize).toBeLessThan(first.outputSize);
   });
 
-  test("lower MozJPEG quality creates a smaller valid JPEG", async ({ page }) => {
+  test("lower JPEG quality creates a smaller valid JPEG", async ({ page }) => {
     await openTrackedApp(page);
     const source = await makeCanvasFixture(page, "image/jpeg", "quality-source.jpg", 1, 64 * 1024);
 

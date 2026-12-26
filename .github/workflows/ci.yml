@@ -120,7 +120,10 @@ jobs:
           grep -q "\"runNumber\":\"${GITHUB_RUN_NUMBER}\"" out/release.json
           grep -q '"imageUploads":false' out/release.json
           ! grep -Eqi "checkout|billing|magic link|stripe" out/index.html
-          compgen -G "out/_next/static/media/zbm_engine_bg.*.wasm" > /dev/null
+          for codec in png jpeg webp avif; do
+            compgen -G "out/_next/static/media/zbm_${codec}_bg.*.wasm" > /dev/null
+          done
+          test -f out/licenses.txt
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
@@ -223,7 +226,10 @@ jobs:
           grep -q "\"runNumber\":\"${GITHUB_RUN_NUMBER}\"" out/release.json
           grep -q '"imageUploads":false' out/release.json
           ! grep -Eqi "checkout|billing|magic link|stripe" out/index.html
-          compgen -G "out/_next/static/media/zbm_engine_bg.*.wasm" > /dev/null
+          for codec in png jpeg webp avif; do
+            compgen -G "out/_next/static/media/zbm_${codec}_bg.*.wasm" > /dev/null
+          done
+          test -f out/licenses.txt
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v4

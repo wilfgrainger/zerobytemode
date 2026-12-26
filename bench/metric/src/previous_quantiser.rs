@@ -1,12 +1,11 @@
-//! Palette quantisation (exoquant, MIT) and error measurement.
+//! The quantiser the engine used until version 0.1.0 (exoquant, MIT), kept only as a
+//! benchmark baseline. Copied from commit a6891dd, unchanged apart from this note and the
+//! removal of the helpers the benchmark does not call.
 
 use exoquant::{
     generate_palette, optimizer, optimizer::Optimizer, Color, ColorMap, ColorSpace, Colorf,
     Histogram, SimpleColorSpace,
 };
-
-/// PSNR reported for an exact result.
-pub const EXACT_PSNR: f64 = 99.0;
 
 /// Pixels sampled into the colour histogram. Larger images are sampled evenly, which keeps
 /// palette generation time bounded; every pixel is still remapped.
@@ -18,47 +17,6 @@ const KMEANS_ROUNDS: usize = 6;
 pub struct Quantised {
     pub palette: Vec<[u8; 4]>,
     pub indices: Vec<u8>,
-}
-
-/// Exact palette when the image has 256 distinct RGBA colours or fewer.
-pub fn exact_palette(rgba: &[u8]) -> Option<(Vec<[u8; 4]>, Vec<u8>)> {
-    // Open-addressed table keyed by the packed RGBA value; 512 slots for ≤256 entries.
-    const SLOTS: usize = 512;
-    let mut keys = [0u32; SLOTS];
-    let mut vals = [0u8; SLOTS];
-    let mut filled = [false; SLOTS];
-    let mut palette: Vec<[u8; 4]> = Vec::with_capacity(256);
-    let mut indices = Vec::with_capacity(rgba.len() / 4);
-    let mut last: Option<(u32, u8)> = None;
-    for px in rgba.chunks_exact(4) {
-        let key = u32::from_le_bytes([px[0], px[1], px[2], px[3]]);
-        if let Some((k, v)) = last {
-            if k == key {
-                indices.push(v);
-                continue;
-            }
-        }
-        let mut slot = (key.wrapping_mul(0x9E37_79B1) >> 23) as usize;
-        let index = loop {
-            if !filled[slot] {
-                if palette.len() == 256 {
-                    return None;
-                }
-                filled[slot] = true;
-                keys[slot] = key;
-                vals[slot] = palette.len() as u8;
-                palette.push([px[0], px[1], px[2], px[3]]);
-                break vals[slot];
-            }
-            if keys[slot] == key {
-                break vals[slot];
-            }
-            slot = (slot + 1) % SLOTS;
-        };
-        last = Some((key, index));
-        indices.push(index);
-    }
-    Some((palette, indices))
 }
 
 /// Reduce to at most `colours` RGBA colours.
@@ -110,7 +68,7 @@ pub fn quantise(rgba: &[u8], width: usize, colours: usize, dither: bool) -> Quan
 
 /// Per-channel lookup tables reproducing `SimpleColorSpace::to_float` without a `powf` per
 /// pixel: channels are gamma-encoded and weighted, colour is scaled by alpha coverage.
-pub(crate) struct Lut {
+struct Lut {
     r: [f64; 256],
     g: [f64; 256],
     b: [f64; 256],
@@ -119,7 +77,7 @@ pub(crate) struct Lut {
 }
 
 impl Lut {
-    pub(crate) fn new(colourspace: &SimpleColorSpace) -> Lut {
+    fn new(colourspace: &SimpleColorSpace) -> Lut {
         let mut lut = Lut {
             r: [0.0; 256],
             g: [0.0; 256],
@@ -147,7 +105,7 @@ impl Lut {
     }
 
     #[inline]
-    pub(crate) fn to_float(&self, px: &[u8]) -> Colorf {
+    fn to_float(&self, px: &[u8]) -> Colorf {
         let a = self.a[px[3] as usize];
         let f = self.coverage(a);
         Colorf {
@@ -227,8 +185,8 @@ pub fn psnr(rgba: &[u8], palette: &[[u8; 4]], indices: &[u8]) -> f64 {
         }
     }
     if sum == 0 {
-        return EXACT_PSNR;
+        return 99.0;
     }
     let mse = sum as f64 / rgba.len() as f64;
-    (10.0 * (255.0f64 * 255.0 / mse).log10()).min(EXACT_PSNR)
+    (10.0 * (255.0f64 * 255.0 / mse).log10()).min(99.0)
 }
