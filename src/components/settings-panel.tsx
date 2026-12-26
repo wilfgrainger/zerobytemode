@@ -1,7 +1,7 @@
-import type { CSSProperties } from "react";
+import { CSSProperties, useState } from "react";
 import { CompressionEngine, ENGINE_CHOICES, OutputFormat } from "../lib/compression";
 import { ChevronIcon } from "./icons";
-import { SIDE_GRID } from "./lightbox-grid";
+import { WATER_PICTURE } from "./lightbox-grid";
 import { GlassTabs } from "./liquid-glass/glass-tabs";
 
 const FORMAT_OPTIONS: ReadonlyArray<{ value: OutputFormat; label: string }> = [
@@ -32,92 +32,125 @@ interface SettingsPanelProps {
   onEngineChange: (engine: CompressionEngine) => void;
   /** A batch is running: settings were captured when it started and cannot be changed. */
   locked: boolean;
+  /** There are files in the queue: below the wide layout the controls fold into one row. */
+  compact: boolean;
 }
 
 export function SettingsPanel(props: SettingsPanelProps) {
-  const { quality, format, engine, locked } = props;
+  const { quality, format, engine, locked, compact } = props;
+  const [open, setOpen] = useState(false);
+  const formatName = FORMAT_OPTIONS.find((option) => option.value === format)?.label;
+  const engineName = ENGINE_CHOICES.find((option) => option.value === engine)?.label;
   const preset = QUALITY_PRESETS.find((option) => option.quality === quality)?.value ?? null;
 
   return (
-    <section aria-label="Compression settings" className="lightbox settings px-3 pb-4 pt-3 sm:px-4" style={SIDE_GRID}>
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <label htmlFor="quality" className="plate text-[16px] font-semibold">
-          Quality
-        </label>
-        <output htmlFor="quality" className="edge plate text-[24px]">
-          {quality}
-        </output>
-      </div>
-
-      <div aria-disabled={locked || undefined} className="mt-1">
-        <GlassTabs
-          aria-label="Quality preset"
-          size="lg"
-          className="quality-tabs flex w-full"
-          value={preset}
-          onValueChange={(next) => {
-            if (locked) return;
-            const chosen = QUALITY_PRESETS.find((option) => option.value === next);
-            if (chosen) props.onQualityChange(chosen.quality);
-          }}
-          options={QUALITY_PRESETS.map(({ value, label }) => ({ value, label }))}
-        />
-      </div>
-
-      <input
-        id="quality"
-        type="range"
-        min={MIN_QUALITY}
-        max={MAX_QUALITY}
-        value={quality}
-        disabled={locked}
-        aria-describedby="quality-hint"
-        onChange={(event) => props.onQualityChange(Number(event.target.value))}
-        className="quality-range mt-1"
-        style={{ "--fill": `${((quality - MIN_QUALITY) / (MAX_QUALITY - MIN_QUALITY)) * 100}%` } as CSSProperties}
-      />
-      <p id="quality-hint" className="plate w-fit text-[13px] leading-[18px]">
-        {locked ? "Settings are locked while this batch runs." : "Lower makes smaller files. OxiPNG is always lossless."}
-      </p>
-
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <div className="min-w-0">
-          <label htmlFor="format" className="plate text-[13px] font-semibold leading-[18px]">Format</label>
-          <span className="relative mt-1 block">
-            <select
-              id="format"
-              value={format}
-              disabled={locked}
-              onChange={(event) => props.onFormatChange(event.target.value as OutputFormat)}
-              className="field"
-            >
-              {FORMAT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <ChevronIcon className="pointer-events-none absolute right-2 top-3 h-5 w-5" />
-          </span>
+    <section aria-label="Compression settings" className="card px-3 py-2 sm:px-4">
+      {compact && (
+        <div className="flex items-center justify-between gap-3 lg:hidden">
+          <p className="min-w-0 text-[13px] leading-[18px]">
+            {open ? (
+              <span className="text-muted">These apply to the next batch you compress.</span>
+            ) : (
+              <>
+                <span className="block font-semibold">
+                  Quality {quality}, format {formatName}
+                </span>
+                <span className="block text-muted">Engine {engineName}</span>
+              </>
+            )}
+          </p>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls="settings-controls"
+            onClick={() => setOpen((value) => !value)}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-ink/40 px-4 text-[14px] font-semibold"
+          >
+            Settings
+            <ChevronIcon className={`h-4 w-4 ${open ? "rotate-180" : ""}`} />
+          </button>
         </div>
-        <div className="min-w-0">
-          <label htmlFor="engine" className="plate text-[13px] font-semibold leading-[18px]">Engine</label>
-          <span className="relative mt-1 block">
-            <select
-              id="engine"
-              value={engine}
-              disabled={locked}
-              onChange={(event) => props.onEngineChange(event.target.value as CompressionEngine)}
-              className="field"
-            >
-              {ENGINE_CHOICES.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <ChevronIcon className="pointer-events-none absolute right-2 top-3 h-5 w-5" />
-          </span>
+      )}
+      <div id="settings-controls" className={`pb-2 pt-1 ${compact && !open ? "max-lg:hidden" : ""}`}>
+        <div className="flex min-h-9 items-center justify-between gap-3">
+          <label htmlFor="quality" className="text-[16px] font-semibold">
+            Quality
+          </label>
+          <output htmlFor="quality" className="edge text-[24px]">
+            {quality}
+          </output>
+        </div>
+
+        <div aria-disabled={locked || undefined} className="preset-bed mt-1" style={WATER_PICTURE}>
+          <GlassTabs
+            aria-label="Quality preset"
+            size="lg"
+            className="quality-tabs flex w-full"
+            value={preset}
+            onValueChange={(next) => {
+              if (locked) return;
+              const chosen = QUALITY_PRESETS.find((option) => option.value === next);
+              if (chosen) props.onQualityChange(chosen.quality);
+            }}
+            options={QUALITY_PRESETS.map(({ value, label }) => ({ value, label }))}
+          />
+        </div>
+
+        <input
+          id="quality"
+          type="range"
+          min={MIN_QUALITY}
+          max={MAX_QUALITY}
+          value={quality}
+          disabled={locked}
+          aria-describedby="quality-hint"
+          onChange={(event) => props.onQualityChange(Number(event.target.value))}
+          className="quality-range mt-1"
+          style={{ "--fill": `${((quality - MIN_QUALITY) / (MAX_QUALITY - MIN_QUALITY)) * 100}%` } as CSSProperties}
+        />
+        <p id="quality-hint" className="text-[13px] leading-[18px] text-muted">
+          {locked ? "Settings are locked while this batch runs." : "Lower makes smaller files. OxiPNG is always lossless."}
+        </p>
+
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <div className="min-w-0">
+            <label htmlFor="format" className="text-[13px] font-semibold leading-[18px]">Format</label>
+            <span className="relative mt-1 block">
+              <select
+                id="format"
+                value={format}
+                disabled={locked}
+                onChange={(event) => props.onFormatChange(event.target.value as OutputFormat)}
+                className="field"
+              >
+                {FORMAT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronIcon className="pointer-events-none absolute right-2 top-3 h-5 w-5" />
+            </span>
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="engine" className="text-[13px] font-semibold leading-[18px]">Engine</label>
+            <span className="relative mt-1 block">
+              <select
+                id="engine"
+                value={engine}
+                disabled={locked}
+                onChange={(event) => props.onEngineChange(event.target.value as CompressionEngine)}
+                className="field"
+              >
+                {ENGINE_CHOICES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronIcon className="pointer-events-none absolute right-2 top-3 h-5 w-5" />
+            </span>
+          </div>
         </div>
       </div>
     </section>

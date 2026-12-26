@@ -22,6 +22,8 @@ export interface ImageItem {
   outputType?: string;
   engineUsed?: string;
   engineDetail?: EngineDetail;
+  /** Size of the Rust engine's PNG when Auto-pilot compared it, kept or not. */
+  rustSize?: number;
   request?: CompressionRequest;
   /** performance.now() when the worker took the file, and how long it took (readouts only). */
   startedAt?: number;

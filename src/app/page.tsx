@@ -6,7 +6,6 @@ import { BatchSummary } from "../components/batch-summary";
 import { useCompressor } from "../components/compressor/use-compressor";
 import { DropZone } from "../components/drop-zone";
 import { FilmStrip } from "../components/film-strip";
-import { LIGHTBOX_GRID } from "../components/lightbox-grid";
 import { PreviewDialog } from "../components/preview-dialog";
 import { PrivacyNote } from "../components/privacy-note";
 import { ReleaseStatus } from "../components/release-status";
@@ -44,8 +43,8 @@ export default function Home() {
         </div>
 
         <div id="compressor" className="scroll-mt-2 pb-8 lg:pb-10">
-          <div className="px-1 pb-4 pt-2 sm:px-0 lg:pb-6 lg:pt-4">
-            <h1 className="max-w-[22ch] text-[30px] font-semibold leading-9 tracking-[-0.022em] lg:text-[48px] lg:leading-[52px]">
+          <div className="px-1 pb-3 pt-1 sm:px-0 lg:pb-6 lg:pt-4">
+            <h1 className="max-w-[24ch] text-balance text-[length:clamp(1.3125rem,6vw,1.875rem)] font-semibold leading-[1.2] tracking-[-0.022em] lg:max-w-[22ch] lg:text-[48px] lg:leading-[52px]">
               Compress images on your device. Nothing is uploaded.
             </h1>
             <p className="mt-2 max-w-[62ch] text-[16px] leading-6 text-muted">
@@ -53,34 +52,32 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="grid gap-x-6 lg:grid-cols-12 lg:items-start" {...drop}>
-            {/* One light table on a phone, so the pixel grid runs unbroken; two panels on a wide screen. */}
-            <div className="table-join lightbox lg:contents" style={LIGHTBOX_GRID}>
-              <div className="lg:col-span-8 lg:row-start-1">
-                <DropZone
-                  dragging={dragging}
-                  hasItems={items.length > 0}
-                  notice={notice}
-                  onFiles={(files) => void addFiles(files)}
-                  onRetry={workerStatus === "error" ? compressor.retryWorker : undefined}
-                />
-              </div>
-
-              <div className="lg:sticky lg:top-4 lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1">
-                <SettingsPanel
-                  quality={compressor.quality}
-                  onQualityChange={compressor.setQuality}
-                  format={compressor.format}
-                  onFormatChange={compressor.onFormatChange}
-                  engine={compressor.engine}
-                  onEngineChange={compressor.onEngineChange}
-                  locked={running}
-                />
-                <BatchSummary items={items} completed={completed} />
-              </div>
+          <div className="grid gap-x-6 gap-y-2 lg:grid-cols-12 lg:items-start lg:gap-y-3" {...drop}>
+            <div className="min-w-0 lg:col-span-8 lg:row-start-1">
+              <DropZone
+                dragging={dragging}
+                hasItems={items.length > 0}
+                notice={notice}
+                onFiles={(files) => void addFiles(files)}
+                onRetry={workerStatus === "error" ? compressor.retryWorker : undefined}
+              />
             </div>
 
-            <div className="mt-3 min-w-0 lg:col-span-8 lg:row-start-2">
+            <div className="min-w-0 lg:sticky lg:top-4 lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1">
+              <SettingsPanel
+                quality={compressor.quality}
+                onQualityChange={compressor.setQuality}
+                format={compressor.format}
+                onFormatChange={compressor.onFormatChange}
+                engine={compressor.engine}
+                onEngineChange={compressor.onEngineChange}
+                locked={running}
+                compact={items.length > 0}
+              />
+              <BatchSummary items={items} completed={completed} />
+            </div>
+
+            <div className="mt-1 min-w-0 lg:col-span-8 lg:row-start-2 lg:mt-0">
               <FilmStrip
                 items={items}
                 completed={completed}
@@ -88,7 +85,7 @@ export default function Home() {
                 onDownload={compressor.downloadItem}
                 onRemove={compressor.removeItem}
               />
-              <ActionDock compressor={compressor} />
+              <ActionDock compressor={compressor} hidden={Boolean(previewItem)} />
             </div>
           </div>
         </div>

@@ -146,7 +146,8 @@ Next highest-value action: render `ENGINE_CHOICES` and the Rust engine facts on 
 
 - Outcome: the retro panel is replaced by a light table and film strip. `page.tsx` is split into `src/components/`; DSEG, the LCD readout and the all-caps labels are gone. New mark, icons, favicon, social card and `#EDF1F4` theme colour.
 - Behaviour kept: cancel, worker restart, ZIP, per-batch settings snapshot and object URL cleanup. Added: content sniffing at intake (renamed and empty files are refused by name), paste, and a one-line reason for each output. Cancel and the settings lock now hold for the whole batch instead of dropping out between two files.
-- Evidence: 54 of 54 Chromium tests, repo check, lint, typecheck, static export and `git diff --check`. Looked at in Chromium at 360, 390, 820 and 1440 wide: no horizontal overflow, keyboard focus not hidden by the dock, solid controls without WebGL2. Sampled text contrast, labels over glass included, met AA at 390 and 1440.
+- Evidence: 55 of 55 Chromium tests, repo check, lint, typecheck, static export and `git diff --check`. Looked at in Chromium at 360, 390, 820 and 1440 wide: no horizontal overflow, keyboard focus not hidden by the dock, solid controls without WebGL2. Sampled text contrast, labels over glass included, met AA at 390 and 1440.
+- Product Owner review, round two: solid sticky dock, compact picker and settings once files are queued, a quantised picture in place of the random tiles, rings only on compared winners with both sizes stated, full-height preview on phones and a two-line headline at 390px.
 - `scripts/validate-repository.mjs` now reads product markers and forbidden patterns from `src/components/` as well as the page.
 - Remaining risks: not checked on a physical phone, Safari or Firefox; the benchmark table is empty until measured figures exist (`TODO(benchmark)` in `why-rust-data.ts`).
 

@@ -44,6 +44,9 @@ export function useCompressor() {
   const [batchSize, setBatchSize] = useState(0);
 
   const workerRef = useRef<Worker | null>(null);
+  // The worker states the size of the Rust engine's PNG only in its log line, which it posts
+  // before the result. That line is the only place the figure for a discarded Rust PNG exists.
+  const rustSizesRef = useRef(new Map<string, number>());
   const itemsRef = useRef<ImageItem[]>([]);
   const batchWaiterRef = useRef<{ resolve: () => void; seenActive: boolean } | null>(null);
   const actionReleaseRef = useRef<number | null>(null);
@@ -66,7 +69,13 @@ export function useCompressor() {
       worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
         if (!active) return;
         const data = event.data;
-        if (data.type === "log") return;
+        if (data.type === "log") {
+          const size = /^Rust engine: (\d+) B /.exec(data.message ?? "")?.[1];
+          if (size) rustSizesRef.current.set(data.id, Number(size));
+          return;
+        }
+        const rustSize = rustSizesRef.current.get(data.id);
+        rustSizesRef.current.delete(data.id);
 
         const currentItem = itemsRef.current.find((item) => item.id === data.id);
         if (!currentItem) return;
@@ -105,6 +114,7 @@ export function useCompressor() {
                   outputType: data.blob?.type || item.file.type || "image/webp",
                   engineUsed: data.engineUsed,
                   engineDetail: data.engineDetail,
+                  rustSize,
                   elapsedMs: item.startedAt === undefined ? undefined : performance.now() - item.startedAt,
                   status: "done",
                   error: undefined,

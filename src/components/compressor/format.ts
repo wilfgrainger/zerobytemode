@@ -41,26 +41,30 @@ const FORMAT_NAMES: Record<string, string> = {
 export function explainResult(item: ImageItem): string | null {
   const { engineUsed, engineDetail: detail, outputSize, request } = item;
   if (item.status !== "done" || !engineUsed || typeof outputSize !== "number") return null;
-  if (engineUsed === "original-retained") return "Re-encoding would not have helped, so these are your original bytes.";
+  const rustSize = item.rustSize ?? (detail?.kept === "rust" ? outputSize : undefined);
+  const pair =
+    detail?.comparedWith && rustSize !== undefined
+      ? `Rust ${detail.lossless ? "exact" : "palette"} ${formatBytes(rustSize)} vs ${nameOf(detail.comparedWith.engine)} ${formatBytes(detail.comparedWith.size)}`
+      : null;
 
-  if (detail?.comparedWith) {
+  if (engineUsed === "original-retained") {
+    return pair
+      ? `${pair}. Neither beat your original, so it is kept.`
+      : "Re-encoding would not have helped, so these are your original bytes.";
+  }
+
+  if (detail?.comparedWith && pair) {
     const other = nameOf(detail.comparedWith.engine);
-    const otherSize = detail.comparedWith.size;
     if (detail.kept === "rust") {
-      const percent = otherSize > 0 ? Math.round((1 - outputSize / otherSize) * 100) : 0;
-      const kind = detail.lossless
-        ? `Exact Rust PNG in ${detail.colours} colours`
-        : `Rust palette PNG, ${detail.colours} colours`;
-      const measure = detail.lossless ? "" : `, ${detail.psnr.toFixed(1)} dB`;
-      return `${kind}, ${percent}% smaller than lossless ${other} at ${formatBytes(otherSize)}${measure}.`;
+      return `${pair}, kept Rust${detail.lossless ? "" : ` (${detail.psnr.toFixed(1)} dB)`}.`;
     }
     const quality = request?.quality ?? 0;
-    if (detail.lossless) return `Lossless ${other} kept: the exact Rust PNG was not smaller.`;
-    if (quality >= RUST_LOSSLESS_QUALITY) return `Lossless ${other} kept at quality ${Math.round(quality * 100)}.`;
+    if (rustSize !== undefined && rustSize >= detail.comparedWith.size) return `${pair}, kept ${other}: it is smaller.`;
+    if (quality >= RUST_LOSSLESS_QUALITY) return `${pair}, kept ${other}: quality ${Math.round(quality * 100)} is lossless.`;
     if (detail.psnr < minimumPalettePsnr(quality)) {
-      return `Lossless ${other} kept: the Rust palette only reached ${detail.psnr.toFixed(1)} dB.`;
+      return `${pair}, kept ${other}: Rust only reached ${detail.psnr.toFixed(1)} dB.`;
     }
-    return `Lossless ${other} kept: the Rust palette was not 15% smaller.`;
+    return `${pair}, kept ${other}: Rust was not 15% smaller.`;
   }
 
   if (detail) {

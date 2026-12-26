@@ -28,7 +28,10 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
   const change = output === undefined ? null : sizeChange(size, output, item.engineUsed);
   const encoder = item.status === "done" ? engineLabel(item.engineUsed) : null;
   const language = engineLanguage(item.engineUsed);
-  const won = item.engineUsed !== "original-retained";
+  // The grease ring is for a winner only: two engines were compared, and the one kept is
+  // smaller than the file that came in.
+  const encoded = item.engineUsed !== "original-retained";
+  const won = Boolean(item.engineDetail?.comparedWith) && encoded && output !== undefined && output < size;
   const why = explainResult(item);
 
   return (
@@ -36,6 +39,7 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
       className="flex min-w-0 flex-col"
       data-status={item.status}
       data-engine={item.engineUsed}
+      data-winner={won || undefined}
       data-bytes-in={size}
       data-bytes-out={output}
     >
@@ -91,7 +95,7 @@ export function Frame({ item, onPreview, onDownload, onRemove }: FrameProps) {
                   {encoder}
                 </span>
               </span>
-              {won && (language === "Rust" || language === "C") && !encoder.includes(language) && (
+              {encoded && (language === "Rust" || language === "C") && !encoder.includes(language) && (
                 <span className="text-[13px] leading-[18px] text-film-muted">written in {language}</span>
               )}
             </p>

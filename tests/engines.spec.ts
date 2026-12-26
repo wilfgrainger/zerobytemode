@@ -527,6 +527,27 @@ test.describe("local compression engine and format matrix", () => {
     }
   });
 
+  test("only a compared result is ringed, and it states both sizes", async ({ page }) => {
+    await openTrackedApp(page);
+    const fixtures = [
+      await makeCanvasFixture(page, "image/png", "compared.png", 1, 64 * 1024),
+      await makeCanvasFixture(page, "image/jpeg", "single.jpg", 1, 64 * 1024),
+    ];
+    await page.locator('input[type="file"]').setInputFiles(
+      fixtures.map(({ name, mimeType, buffer }) => ({ name, mimeType, buffer })),
+    );
+    await page.getByRole("button", { name: /^Compress \d+/ }).click();
+    await expect(page.getByText("2 of 2 complete")).toBeVisible({ timeout: 60_000 });
+
+    const frame = (name: string) => page.getByRole("button", { name: `Preview ${name}` }).locator("xpath=ancestor::li");
+    // The Rust PNG's size comes from the worker's log line, so this also guards that wording.
+    await expect(frame("compared.png")).toContainText(
+      /Rust (palette|exact) [\d.]+ (B|KB|MB) vs OxiPNG [\d.]+ (B|KB|MB)/,
+    );
+    await expect(frame("compared.png")).toHaveAttribute("data-winner", "true");
+    await expect(frame("single.jpg")).not.toHaveAttribute("data-winner");
+  });
+
   test("corrupt image input fails safely without a download", async ({ page }) => {
     await openTrackedApp(page);
     const filename = "corrupt.png";

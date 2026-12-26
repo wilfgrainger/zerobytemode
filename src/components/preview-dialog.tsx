@@ -108,7 +108,7 @@ export function PreviewDialog({ item, opener, onClose }: PreviewDialogProps) {
         if (event.target === event.currentTarget) look();
       }}
     >
-      <div className="flex max-h-[calc(100dvh-1rem)] flex-col">
+      <div className="flex max-h-[calc(100dvh-1rem)] flex-col max-sm:h-full max-sm:max-h-full">
         <div className="flex items-center justify-between gap-4 px-4 py-3">
           <div className="min-w-0">
             <h2 id="preview-title" className="truncate text-[17px] font-semibold leading-6">
@@ -124,7 +124,7 @@ export function PreviewDialog({ item, opener, onClose }: PreviewDialogProps) {
           </button>
         </div>
 
-        <div className="flex min-h-0 justify-center px-2 pb-2">
+        <div className="flex min-h-0 justify-center px-2 pb-2 max-sm:flex-1 max-sm:items-center">
           <div
             ref={stageRef}
             className="checkerboard relative select-none overflow-hidden"
@@ -180,6 +180,11 @@ export function PreviewDialog({ item, opener, onClose }: PreviewDialogProps) {
             )}
           </div>
         </div>
+        {output && (
+          <p className="px-4 pb-4 text-center text-[13px] leading-[18px] text-film-muted sm:hidden">
+            Drag the handle to compare.
+          </p>
+        )}
       </div>
     </dialog>
   );

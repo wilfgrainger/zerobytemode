@@ -111,42 +111,30 @@ select:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
-/* The light table. The pixel blocks are inline (components/lightbox-grid.ts). */
-.lightbox {
-  background-color: #e3eaf0;
-}
-.table-join {
+/* Calm surfaces for the picker and settings. All small print sits on these. */
+.card {
+  background: #fbfcfd;
+  border: 1px solid rgba(19, 33, 46, 0.14);
   border-radius: 10px;
 }
 .drop-zone {
-  border-radius: 10px 10px 0 0;
-  border: 2px dashed transparent;
-  min-height: 11rem;
+  overflow: hidden;
 }
 .drop-zone[data-dragging] {
-  border-color: var(--register);
-  background-color: #d3e5ee;
+  border: 2px dashed var(--register);
 }
-.settings {
-  border-radius: 0 0 10px 10px;
+/* The light table's picture (components/lightbox-grid.ts): behind the picker and, as a band of
+   water, behind the quality presets. Nothing is written on it. */
+.lightbox {
+  background-color: #c8dae6;
+  background-size: cover;
+  background-position: center;
 }
-@media (max-width: 63.99rem) {
-  .table-join .drop-zone,
-  .table-join .settings {
-    background: transparent !important;
-  }
-}
-@media (min-width: 64rem) {
-  .drop-zone,
-  .settings {
-    border-radius: 10px;
-  }
-}
-/* A patch of clear table behind small print, so blocks never run through the letters. */
-.plate {
-  background: rgba(227, 234, 240, 0.92);
-  box-shadow: 0 0 0 3px rgba(227, 234, 240, 0.92);
-  border-radius: 1px;
+.preset-bed {
+  padding: 6px;
+  border-radius: 999px;
+  background-size: cover;
+  background-position: center;
 }
 
 .quality-tabs [role="radio"] {
@@ -283,36 +271,27 @@ select:focus-visible,
   }
 }
 
-/* The dock: two bodies of glass 8px apart, over the film as it scrolls underneath. */
+/* The dock: two bodies of glass 8px apart on a solid bar, so no text reads through them. It is
+   sticky within the film's column: at the bottom of the screen while frames are below, and at
+   rest under the last frame. */
 .dock {
-  position: fixed;
+  position: sticky;
   z-index: 40;
-  left: 0;
-  right: 0;
   bottom: calc(8px + env(safe-area-inset-bottom));
+  margin-top: 8px;
   display: flex;
-  justify-content: center;
+  justify-content: space-between;
   align-items: center;
   gap: 8px;
-  pointer-events: none;
-}
-.dock > * {
-  pointer-events: auto;
-}
-@media (min-width: 64rem) {
-  .dock {
-    position: sticky;
-    bottom: 16px;
-    margin-top: 12px;
-  }
+  min-height: 66px;
+  padding: 6px;
+  border: 1px solid rgba(19, 33, 46, 0.18);
+  border-radius: 999px;
+  background: linear-gradient(#ffffff, #dfe7ee);
+  box-shadow: 0 8px 24px rgba(19, 33, 46, 0.24);
 }
 html:has(.dock) {
-  scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
-}
-@media (max-width: 63.99rem) {
-  body:has(.dock) {
-    padding-bottom: calc(68px + env(safe-area-inset-bottom));
-  }
+  scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom));
 }
 
 /* Before and after. */
@@ -338,6 +317,18 @@ html:has(.dock) {
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+/* On a phone the comparison is a full-height sheet. */
+@media (max-width: 39.99rem) {
+  .preview {
+    margin: 0;
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   }
 }
 .checkerboard {
