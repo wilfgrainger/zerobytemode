@@ -167,3 +167,14 @@ Next highest-value action: the redesigned page should take codec names from `src
 - Remaining risks: not checked on a physical phone, Safari or Firefox.
 
 Next highest-value action: end-to-end journeys for drag and drop, cancel, ZIP contents and the four viewport sizes.
+
+## End-to-end journeys (branch `claude/rust-redesign-1798243067`)
+
+- Outcome: `tests/e2e/` drives the 18 journeys through the real interface against the static export, checking downloaded bytes, decodes and ZIP entries. Every journey also fails on a console or page error or a request outside the origin. `app.spec.ts`, `engines.spec.ts` and `security.spec.ts` are folded into it and removed.
+- Coverage: all of it in Chromium at 1440 wide; the responsive journeys again at 360, 390 and 820; the core journeys in Firefox and WebKit, in CI only. `npm run test:live` is an opt-in, read-only smoke of production.
+- Fixed: keyboard focus was lost to the page body when Cancel or the Compress button left the dock.
+- Evidence: the release gate, then two more full runs: 165 of 165 tests each time, 7 to 8 minutes a run on 4 cores. The CI job timeout is raised from 25 to 35 minutes.
+- Remaining risks: Firefox and WebKit are unverified until CI runs them; no physical device; `test:live` passed against a local build only, and production still serves the previous design. With the network gone after loading, a first ZIP fails with a message and a first use of a codec falls back to the browser's encoder, because both load on demand.
+- Seen, not changed: Remove still drops keyboard focus to the page body; choosing another format on a fixed-format engine returns the engine to Auto-pilot rather than locking the format.
+
+Next highest-value action: read the first CI run for the Firefox and WebKit results and the job's duration.

@@ -23,7 +23,8 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && playwright test",
     "test:browser": "playwright test",
-    "test:codecs": "npm run build && playwright test tests/codecs.spec.ts tests/engines.spec.ts tests/rust-engine.spec.ts",
+    "test:live": "playwright test -c playwright.live.config.ts",
+    "test:codecs": "npm run build && playwright test tests/codecs.spec.ts tests/e2e/matrix.spec.ts tests/rust-engine.spec.ts --project=chromium",
     "check": "npm run build:engine && npm run repo:check && npm run lint && npm run typecheck && npm run build && npm run test:browser"
   },
   "dependencies": {

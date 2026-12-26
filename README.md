@@ -54,6 +54,8 @@ npm run check
 (cd engine && cargo test --release)
 ```
 
+The browser checks drive the static build through the journeys in `tests/e2e/`, in Chromium at 360, 390, 820 and 1440 pixels wide; CI also runs the core journeys in Firefox and WebKit. `npm run test:live` is an opt-in, read-only smoke of https://zerobytemode.com.
+
 Compare the Rust encoders with the C codecs they replaced (downloads the Kodak photographs once; takes several minutes):
 
 ```bash
