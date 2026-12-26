@@ -105,6 +105,7 @@ export function useCompressor() {
                   outputType: data.blob?.type || item.file.type || "image/webp",
                   engineUsed: data.engineUsed,
                   engineDetail: data.engineDetail,
+                  avifOverLimit: data.avifOverLimit,
                   elapsedMs: item.startedAt === undefined ? undefined : performance.now() - item.startedAt,
                   status: "done",
                   error: undefined,

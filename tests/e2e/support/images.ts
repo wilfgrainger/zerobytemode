@@ -93,6 +93,13 @@ export function png(name: string, image: Raster = photo(), level = 0): Fixture {
   return { name, mimeType: "image/png", buffer: pngFile(image.width, image.height, 8, 6, rows, level) };
 }
 
+/** A flat grey PNG of any size: tiny on disk, and written as one byte a pixel so 40 megapixels stay cheap. */
+export function flatPng(name: string, width: number, height: number): Fixture {
+  const rows = Buffer.alloc((width + 1) * height, 128);
+  for (let y = 0; y < height; y += 1) rows[y * (width + 1)] = 0; // each row's filter byte
+  return { name, mimeType: "image/png", buffer: pngFile(width, height, 8, 0, rows, 9) };
+}
+
 /** The smallest possible PNG (67 bytes, one black pixel): no encoder can make it smaller. */
 export function optimalPng(name: string): Fixture {
   return { name, mimeType: "image/png", buffer: pngFile(1, 1, 1, 0, new Uint8Array([0, 0]), 9) };

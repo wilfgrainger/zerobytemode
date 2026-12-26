@@ -29,7 +29,7 @@ Keep changes small enough to review and include:
 - privacy or compatibility implications;
 - recovery instructions.
 
-Codec changes should include a real browser test, and encoder changes a fresh `npm run bench`. A new Rust dependency needs a permissive licence, an entry on the allowlist in `scripts/validate-repository.mjs` and `npm run licences`. Privacy claims must be supported by code and tests rather than marketing copy.
+Codec changes should include a real browser test, and encoder changes a fresh `npm run bench`. A new Rust dependency needs a permissive licence, an entry on the allowlist in `scripts/validate-repository.mjs` and `npm run licences`, as does any change to the npm dependencies, fonts or vendored code. Privacy claims must be supported by code and tests rather than marketing copy.
 
 ## Brand
 

@@ -5,6 +5,9 @@ export type SniffedType = "image/jpeg" | "image/png" | "image/webp" | "image/avi
 /** Largest decoded image (width x height) the local codecs are asked to hold in memory. */
 export const MAX_PIXELS = 100_000_000;
 
+/** Largest image the AVIF encoder takes. Mirrors `MAX_AVIF_PIXELS` in engine/src/avif.rs. */
+export const MAX_AVIF_PIXELS = 40_000_000;
+
 /** Bytes of the file the worker reads up front for sniffing and header parsing. */
 export const SNIFF_BYTES = 1024 * 1024;
 

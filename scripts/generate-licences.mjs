@@ -1,6 +1,7 @@
 /**
- * Writes public/licenses.txt: the notices for everything compiled into the shipped
- * WebAssembly codecs, read from the crate sources that Cargo.lock pins.
+ * Writes public/licenses.txt: the notices for everything shipped. The crates compiled into the
+ * WebAssembly codecs are read from the sources Cargo.lock pins; the fonts, vendored code and npm
+ * packages of the site from src/ and from what package-lock.json installs.
  *
  *   npm run licences            regenerate the file
  *   ... -- --check              fail if the committed file is out of date (repo:check)
@@ -132,21 +133,22 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 
+/** Trailing spaces in upstream files would fail `git diff --check`. */
+const clean = (text) => text.replaceAll("\r\n", "\n").replace(/[ \t]+$/gm, "").trim();
+const read = (...path) => clean(readFileSync(join(root, ...path), "utf8"));
+const noticeFiles = (dir) =>
+  readdirSync(dir)
+    .filter((name) => NOTICE_FILE.test(name) && statSync(join(dir, name)).isFile())
+    .sort();
+
 /** The notice texts that apply to one crate. */
 function textsFor(crate) {
-  let files = readdirSync(crate.dir)
-    .filter((name) => NOTICE_FILE.test(name) && statSync(join(crate.dir, name)).isFile())
-    .sort();
+  let files = noticeFiles(crate.dir);
   // Where MIT is one of the alternatives, it is the licence ZeroByteMode takes.
   if (/\bMIT\b/.test(crate.licence) && /( OR |\/)/.test(crate.licence) && files.some((f) => /mit|\.txt$/i.test(f))) {
     files = files.filter((f) => !/apache|cc0|zlib|unlicense|copying/i.test(f));
   }
-  if (files.length) {
-    // Trailing spaces in upstream files would fail `git diff --check`.
-    return files.map((name) =>
-      readFileSync(join(crate.dir, name), "utf8").replaceAll("\r\n", "\n").replace(/[ \t]+$/gm, "").trim(),
-    );
-  }
+  if (files.length) return files.map((name) => clean(readFileSync(join(crate.dir, name), "utf8")));
   if (!/\bMIT\b/.test(crate.licence)) {
     throw new Error(`${crate.name} ${crate.version} (${crate.licence}) ships no licence file; add its notice`);
   }
@@ -154,26 +156,154 @@ function textsFor(crate) {
   return [mit(holders.replace(/\s*<[^>]*>/g, ""))];
 }
 
+/**
+ * Production packages whose code is not in the deployed files: build and server tools, and the
+ * Node streams that jszip's browser build swaps for a stub. Any other production package in
+ * package-lock.json is listed, so a new dependency gets its notice without being asked for.
+ */
+const BUILD_ONLY = new Set([
+  "@next/env",
+  "@next/safe-image-optimization",
+  "baseline-browser-mapping",
+  "caniuse-lite",
+  "client-only",
+  "nanoid",
+  "picocolors",
+  "postcss",
+  "source-map-js",
+  "styled-jsx",
+  "core-util-is",
+  "inherits",
+  "isarray",
+  "process-nextick-args",
+  "readable-stream",
+  "safe-buffer",
+  "string_decoder",
+  "util-deprecate",
+]);
+
+/** The copies Next.js keeps of other packages and compiles into the browser's JavaScript. */
+const NEXT_COPIES = [
+  "buffer",
+  "path-to-regexp",
+  "process",
+  "react",
+  "react-dom",
+  "react-server-dom-webpack",
+  "scheduler",
+];
+
+/** One npm package as installed, with the licence files it ships. */
+function npmPackage(name, licence) {
+  const dir = join(root, "node_modules", name);
+  const { version, license } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  let texts = noticeFiles(dir).map((file) => clean(readFileSync(join(dir, file), "utf8")));
+  // jszip offers MIT or GPL in one file; ZeroByteMode takes MIT.
+  if (name === "jszip") texts = texts.map((text) => clean(text.split(/^GPL version 3$/m)[0]));
+  if (!texts.length) throw new Error(`${name} ${version} (${license}) ships no licence file; add its notice`);
+  const url = `https://www.npmjs.com/package/${name}`;
+  return { name: `${name} ${version}`, licence: licence ?? license, url, texts };
+}
+
+function npmPackages() {
+  const lock = JSON.parse(readFileSync(join(root, "package-lock.json"), "utf8"));
+  const shipped = Object.entries(lock.packages)
+    .filter(([path, p]) => path && !p.dev && !p.devOptional && !p.optional)
+    .map(([path, p]) => [path.replace(/^.*node_modules\//, ""), p.license])
+    .filter(([name]) => !BUILD_ONLY.has(name))
+    .sort(([a], [b]) => a.localeCompare(b, "en"));
+  // Tailwind is a development dependency, but its base stylesheet is part of the site's CSS.
+  return [...shipped.map(([name, licence]) => npmPackage(name, licence)), npmPackage("tailwindcss")];
+}
+
+/** What the site ships besides the codecs: fonts, vendored code and JavaScript. */
+function siteComponents() {
+  const component = (name, licence, url, ...texts) => ({ name, licence, url, texts });
+  const match = (text, pattern, what) => {
+    const found = pattern.exec(text);
+    if (!found) throw new Error(`${what} not found: check the notices in scripts/generate-licences.mjs`);
+    return found[0];
+  };
+
+  const fonts = readdirSync(join(root, "src", "app", "fonts"))
+    .filter((file) => file.endsWith("-LICENSE.txt"))
+    .sort()
+    .map((file) =>
+      component(`${file.replace("-LICENSE.txt", "")} font`, "OFL-1.1", "src/app/fonts", read("src/app/fonts", file)),
+    );
+
+  // Two files of the glass kit are another author's, with the notice in their header.
+  const wave = read("src/components/liquid-glass/glass-wave-model.ts");
+  const waveNotice = match(wave, /^\/\/ MIT License\.[^\n]*(\n\/\/[^\n]*)*/m, "Distortion Waves notice");
+
+  // Next.js copies one file of ready-made polyfills into the site, for browsers without modules.
+  const polyfills = read("node_modules/next/dist/build/polyfills/polyfill-nomodule.js");
+  const coreJsVersion = match(polyfills, /3\.\d+\.\d+(?=",mode:"global")/, "core-js version");
+  const coreJsHolder = match(polyfills, /(?<=copyright:"© )[^"]+/, "core-js copyright");
+
+  // pako's compression core is a port of zlib, which has its own notice.
+  const deflate = read("node_modules/pako/lib/zlib/deflate.js");
+  const zlibNotice = match(deflate, /^\/\/ \(C\)[^\n]*(\n\/\/[^\n]*)*/m, "zlib notice");
+  const uncomment = (text) => clean(text.replace(/^\/\/ ?/gm, ""));
+
+  const nextVersion = npmPackage("next").name;
+  return [
+    ...fonts,
+    component(
+      "Liquid Glass UI (vendored)",
+      "MIT",
+      "https://github.com/bilalgursen/liquid-glass",
+      read("src/components/liquid-glass/LICENSE"),
+    ),
+    component(
+      "Distortion Waves 0.1.0 (in the vendored glass controls)",
+      "MIT",
+      "https://github.com/Jakubantalik/Libraries.dev",
+      uncomment(waveNotice),
+    ),
+    ...npmPackages(),
+    ...NEXT_COPIES.map((name) =>
+      component(
+        `${name} (copy inside ${nextVersion})`,
+        "MIT",
+        "https://github.com/vercel/next.js",
+        read("node_modules/next/dist/compiled", name, "LICENSE"),
+      ),
+    ),
+    component(`core-js ${coreJsVersion} (polyfill)`, "MIT", "https://github.com/zloirock/core-js", mit(coreJsHolder)),
+    component("whatwg-fetch (polyfill)", "MIT", "https://github.com/JakeChampion/fetch", mit("GitHub, Inc.")),
+    component("object-assign (polyfill)", "MIT", "https://github.com/sindresorhus/object-assign", mit("Sindre Sorhus")),
+    component("zlib (ported in pako)", "Zlib", "https://zlib.net", uncomment(zlibNotice)),
+  ];
+}
+
 export function noticesText() {
   const crates = linkedCrates();
+  const site = siteComponents();
   const texts = new Map();
+  const add = (user, text) => {
+    const key = text.replace(/\s+/g, " ");
+    if (!texts.has(key)) texts.set(key, { text, users: new Set() });
+    texts.get(key).users.add(user);
+  };
   for (const crate of crates) {
-    for (const text of textsFor(crate)) {
-      const key = text.replace(/\s+/g, " ");
-      if (!texts.has(key)) texts.set(key, { text, users: new Set() });
-      texts.get(key).users.add(`${crate.name} ${crate.version}`);
-    }
+    for (const text of textsFor(crate)) add(`${crate.name} ${crate.version}`, text);
   }
   const std = "Rust standard library (includes dlmalloc and compiler-builtins)";
-  const sections = [...texts.values(), { text: mit("The Rust Project Contributors"), users: [std] }];
+  add(std, mit("The Rust Project Contributors"));
+  for (const part of site) {
+    for (const text of part.texts) add(part.name, text);
+  }
   const rule = "=".repeat(96);
   return `ZeroByteMode: third-party notices
 ${rule}
 
 ZeroByteMode is MIT licensed. Its image codecs are WebAssembly modules compiled from the
-first-party zbm-engine crate (MIT) and the open-source Rust crates listed here. Where a crate
+first-party zbm-engine crate (MIT) and the open-source Rust crates listed here. The rest of the
+site is built with the fonts, components and JavaScript listed after them. Where one of these
 offers a choice of licences that includes MIT, ZeroByteMode uses it under the MIT licence.
-Generated from engine/Cargo.lock by scripts/generate-licences.mjs.
+Generated by scripts/generate-licences.mjs from engine/Cargo.lock, package-lock.json and the
+licence files in the sources they pin and in src/.
 
 This software is based in part on the work of the Independent JPEG Group.
 (The JPEG encoder is mozjpeg-rs, a Rust port of MozJPEG and libjpeg-turbo.)
@@ -186,7 +316,15 @@ ${"-".repeat(10)}
 ${crates.map((c) => `${c.name} ${c.version}  [${c.licence}]  ${c.url}`).join("\n")}
 ${std}  [MIT OR Apache-2.0]  https://github.com/rust-lang/rust
 
-${sections.map(({ text, users }) => `${rule}\nApplies to: ${[...users].join(", ")}\n${rule}\n\n${text}\n`).join("\n")}`;
+Website: fonts, interface code and JavaScript
+${"-".repeat(45)}
+${site.map((c) => `${c.name}  [${c.licence}]  ${c.url}`).join("\n")}
+
+The vendored glass controls also say that parts of them follow glimm by Noman Ijaz (glimm.dev),
+Glisse (github.com/0kzh/glisse), Glass HQ's liquid-glass (github.com/Glass-HQ/liquid-glass) and
+Liquid Glass Studio (github.com/iyinchao/liquid-glass-studio), each under the MIT licence.
+
+${[...texts.values()].map(({ text, users }) => `${rule}\nApplies to: ${[...users].join(", ")}\n${rule}\n\n${text}\n`).join("\n")}`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -187,3 +187,10 @@ Next highest-value action: read the first CI run for the Firefox and WebKit resu
 - Remaining risks: the 6.3 MP times are a single encode of one composite; not checked on a physical phone, Safari or Firefox.
 
 Next highest-value action: the next full `npm run bench` should reproduce the added fields.
+
+## Pre-merge review fixes (branch `claude/rust-redesign-1798243067`)
+
+- AVIF stays limited to 40 MP. The frame now says so and that WebP was written instead (or that the original was kept); Browser native AVIF over the limit fails with the same limit named.
+- Finished thumbnails are not draggable, so a slip no longer queues a copy of the output.
+- `public/licenses.txt` now also carries the font OFL texts, the glass kit and Distortion Waves notices, the bundled npm packages, the copies and polyfills Next.js ships, and Tailwind's base stylesheet. `repo:check` fails when it is stale.
+- Remaining risks: the lists of build-only packages and of Next.js's vendored copies are written in `scripts/generate-licences.mjs`, so a Next.js upgrade needs a look at what it bundles; the glass kit credits glimm, Glisse, Glass HQ liquid-glass and Liquid Glass Studio, whose own licence texts are not in the repository and are credited by name only.

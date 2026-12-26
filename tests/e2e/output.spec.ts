@@ -21,7 +21,7 @@ import {
   toolbar,
   workerReplies,
 } from "./support/app";
-import { corruptPng, jpeg, magicType, optimalPng, photo, png, webp } from "./support/images";
+import { corruptPng, flatPng, jpeg, magicType, optimalPng, photo, png, webp } from "./support/images";
 import type { Page } from "@playwright/test";
 
 /** The byte count as the film edge prints it. */
@@ -193,5 +193,39 @@ test.describe("J10 results that do not shrink", { tag: "@responsive" }, () => {
     await expect(toolbar(page)).toContainText(`Grew by ${printed(saved.bytes.length - source.buffer.length)}`);
     await expect(page.getByText(/Together these outputs grew\./)).toBeVisible();
     await expectNoNegativeFigures(page);
+  });
+});
+
+test.describe("J10 AVIF above its 40 megapixel limit", () => {
+  // 40,008,000 pixels: one row over the limit of the AVIF encoder, well inside the app's own.
+  const huge = () => flatPng("huge.png", 8000, 5001);
+
+  test("J10: the frame says AVIF is limited to 40 MP and that WebP was written instead", async ({ page }) => {
+    test.slow();
+    await openApp(page);
+    await setOptions(page, { format: "image/avif" });
+    await choose(page, [huge()]);
+    await compress(page);
+
+    const item = frame(page, "huge.png");
+    await expect(item).toHaveAttribute("data-status", "done");
+    await expect(item).toContainText("AVIF is limited to 40 MP in this build, so WebP was written instead.");
+    const saved = await downloadOf(page, item);
+    expect(saved.name).toBe("huge.webp");
+    expect(magicType(saved.bytes)).toBe("image/webp");
+    expect(await decode(page, saved.bytes, "image/webp")).toEqual({ width: 8000, height: 5001 });
+  });
+
+  test("J10: Browser native AVIF for the same image fails and names the limit", async ({ page }) => {
+    test.slow();
+    await openApp(page);
+    await setOptions(page, { engine: "browser", format: "image/avif" });
+    await choose(page, [huge()]);
+    await compress(page);
+
+    const item = frame(page, "huge.png");
+    await expect(item).toHaveAttribute("data-status", "error");
+    await expect(item).toContainText("AVIF is limited to 40 MP in this build (this image is 8000×5001). Choose another format.");
+    await expect(item.getByRole("button", { name: /^Download/ })).toHaveCount(0);
   });
 });

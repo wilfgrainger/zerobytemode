@@ -6,6 +6,7 @@
  */
 
 import {
+  MAX_AVIF_PIXELS,
   MAX_PIXELS,
   SNIFF_BYTES,
   isAnimatedImage,
@@ -221,8 +222,16 @@ async function rustEncodeWebp(imageData: ImageData, quality: number) {
   return { blob: toBlob(bytes, "image/webp"), engineUsed: lossless ? "webp-lossless" : "webp" };
 }
 
+/** The AVIF encoder's size limit, told apart from a failure so the page can say which it was. */
+class AvifLimitError extends Error {}
+
 async function rustEncodeAvif(imageData: ImageData, quality: number): Promise<Blob> {
   const { width, height } = imageData;
+  if (width * height > MAX_AVIF_PIXELS) {
+    throw new AvifLimitError(
+      `AVIF is limited to ${MAX_AVIF_PIXELS / 1_000_000} MP in this build (this image is ${width}×${height}). Choose another format.`,
+    );
+  }
   const bytes = await withCodec("avif", imageData, (engine, pixels) =>
     engine.encodeAvif(pixels, width, height, percent(quality)),
   );
@@ -353,6 +362,8 @@ async function compress({ file, quality, type, id, engine, autoPilot }: Compress
 
   let blob: Blob;
   let engineDetail: EngineDetail | undefined;
+  /** AVIF was asked for and the image is over its limit, so another format was written. */
+  let avifOverLimit = false;
 
   const pixels = (flattenAlpha = false) => getImageData(file, flattenAlpha);
   const webpFallback = async () => {
@@ -389,6 +400,7 @@ async function compress({ file, quality, type, id, engine, autoPilot }: Compress
       blob = await rustEncodeAvif(await pixels(), normalizedQuality);
     } catch (error) {
       console.warn("[ZeroByteMode] AVIF encoder failed; falling back to WebP", error);
+      avifOverLimit = error instanceof AvifLimitError;
       try {
         blob = (await rustEncodeWebp(await pixels(), normalizedQuality)).blob;
         engineUsed = "webp-fallback";
@@ -427,7 +439,7 @@ async function compress({ file, quality, type, id, engine, autoPilot }: Compress
   console.log(
     `[ZeroByteMode] Complete: ${file.size} → ${blob.size} bytes | Format: ${blob.type} | Encoder: ${engineUsed}`,
   );
-  return { blob, engineUsed, engineDetail };
+  return { blob, engineUsed, engineDetail, avifOverLimit };
 }
 
 // Serialise jobs: decoded pixel buffers are large, so never hold two at once.
@@ -437,8 +449,8 @@ self.onmessage = (event: MessageEvent<CompressionMessage>) => {
   const message = event.data;
   queue = queue.then(async () => {
     try {
-      const { blob, engineUsed, engineDetail } = await compress(message);
-      self.postMessage({ success: true, blob, size: blob.size, id: message.id, engineUsed, engineDetail });
+      const { blob, ...result } = await compress(message);
+      self.postMessage({ success: true, blob, size: blob.size, id: message.id, ...result });
     } catch (error) {
       self.postMessage({
         success: false,

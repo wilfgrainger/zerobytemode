@@ -32,7 +32,7 @@ Ordinary requests for static application assets are allowed. Explicit links to t
 - Compression in a dedicated Web Worker.
 - Every output format is encoded by Rust codecs built from `engine/`; the browser's encoders are only a fallback.
 - Encoder changes are tested natively and in the browser, and measured with `npm run bench`.
-- Licence notices for every bundled codec ship with the site (`/licenses.txt`).
+- Licence notices for everything shipped (codecs, fonts, vendored code and bundled npm packages) are served at `/licenses.txt`.
 - Locked npm dependencies and Node.js 22.
 - ESLint, TypeScript, static build and Playwright checks.
 - Tests for the no-paywall and local-only boundaries.

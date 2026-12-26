@@ -1,4 +1,5 @@
 import { engineLabel } from "../../lib/compression";
+import { MAX_AVIF_PIXELS } from "../../lib/image-format";
 import { RUST_LOSSLESS_QUALITY, minimumPalettePsnr } from "../../lib/rust-engine";
 import { ImageItem } from "./types";
 
@@ -49,6 +50,13 @@ export function explainResult(item: ImageItem): string | null {
     detail && palette && exact
       ? `Rust ${detail.lossless ? "exact" : "palette"} ${formatBytes(palette.size)} vs ${nameOf(exact.engine)} ${formatBytes(exact.size)}`
       : null;
+
+  if (item.avifOverLimit) {
+    const limit = `AVIF is limited to ${MAX_AVIF_PIXELS / 1_000_000} MP in this build`;
+    return engineUsed === "original-retained"
+      ? `${limit}, and WebP was no smaller, so these are your original bytes.`
+      : `${limit}, so WebP was written instead.`;
+  }
 
   if (engineUsed === "original-retained") {
     return pair

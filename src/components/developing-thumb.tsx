@@ -53,7 +53,8 @@ export function DevelopingThumb({ originalUrl, outputUrl }: { originalUrl: strin
 
   return (
     <span className="absolute inset-0 block" data-developed={step === 0 || undefined}>
-      {outputUrl && <Image src={outputUrl} alt="" fill unoptimized className="object-cover" />}
+      {/* Not draggable: dropped back on the page, the picture would be queued again as a new file. */}
+      {outputUrl && <Image src={outputUrl} alt="" fill unoptimized draggable={false} className="object-cover" />}
       {step > 0 && (
         <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full object-cover [image-rendering:pixelated]" />
       )}

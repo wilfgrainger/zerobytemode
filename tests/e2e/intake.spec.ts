@@ -110,6 +110,30 @@ test.describe("J2 drag, drop and paste", () => {
     expect(page.url(), "a drop must not navigate away").toBe(url);
   });
 
+  // A dragged picture is dropped on the page as a new file. Automation loses that file on the way,
+  // so this holds the cause: a real mouse drag on a finished thumbnail starts no drag.
+  test("J2: a finished thumbnail cannot be dragged back into the queue", async ({ page }) => {
+    await openApp(page);
+    await choose(page, [png("kept.png")]);
+    await compress(page);
+    const thumbnail = frame(page, "kept.png").getByRole("button", { name: "Preview kept.png" });
+    await expect(thumbnail.locator("[data-developed]")).toHaveCount(1);
+    await page.evaluate(() => {
+      window.addEventListener("dragstart", () => document.body.setAttribute("data-dragged", ""));
+    });
+
+    // Let go below the picture and still inside the drop target.
+    const box = (await thumbnail.boundingBox())!;
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + box.height + 40, { steps: 10 });
+    await page.mouse.up();
+
+    await expect(page.locator("body")).not.toHaveAttribute("data-dragged");
+    await expect(frames(page)).toHaveCount(1);
+  });
+
   test("J2: AVIF input is accepted, decoded and recompressed", async ({ page }) => {
     await openApp(page);
     const source = await avif("camera.avif", photo(200, 150, 5), 95);

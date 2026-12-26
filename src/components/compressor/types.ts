@@ -23,6 +23,8 @@ export interface ImageItem {
   outputType?: string;
   engineUsed?: string;
   engineDetail?: EngineDetail;
+  /** AVIF was asked for, but the image is over the AVIF encoder's size limit. */
+  avifOverLimit?: boolean;
   request?: CompressionRequest;
   /** performance.now() when the worker took the file, and how long it took (readouts only). */
   startedAt?: number;
@@ -43,6 +45,7 @@ export interface WorkerMessage {
   error?: string;
   engineUsed?: string;
   engineDetail?: EngineDetail;
+  avifOverLimit?: boolean;
 }
 
 export type CompletedItem = ImageItem & {
