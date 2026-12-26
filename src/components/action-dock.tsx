@@ -44,6 +44,16 @@ export function ActionDock({ compressor, hidden }: { compressor: Compressor; hid
     };
   }, []);
 
+  // Cancel gives way to Download ZIP, and the action button leaves once nothing is left to
+  // compress. A focused control that goes must not leave the keyboard on nothing:
+  // focus moves to the first control still in the dock.
+  const held = useRef<Element | null>(null);
+  useEffect(() => {
+    if (!held.current || held.current.isConnected || document.activeElement !== document.body) return;
+    held.current = null;
+    dockRef.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  });
+
   if (!items.length) return null;
 
   const count = actionBusy ? batchSize : compressible;
@@ -52,7 +62,14 @@ export function ActionDock({ compressor, hidden }: { compressor: Compressor; hid
   const someFailed = items.some((item) => item.status === "error");
 
   return (
-    <div ref={dockRef} className={`dock ${hidden ? "invisible" : ""}`} inert={hidden}>
+    <div
+      ref={dockRef}
+      className={`dock ${hidden ? "invisible" : ""}`}
+      inert={hidden}
+      // React reports no blur for a node it removes, so only a real move away forgets.
+      onFocus={(event) => (held.current = event.target)}
+      onBlur={() => (held.current = null)}
+    >
       {/* Clear stays pinned to the right in every state: the action button coming and going must
           not move it from under a finger. */}
       {acting ? (
