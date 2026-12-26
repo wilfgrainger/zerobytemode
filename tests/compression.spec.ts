@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { explainResult } from "../src/components/compressor/format";
+import type { ImageItem } from "../src/components/compressor/types";
 import {
   MAX_PIXELS,
   isAnimatedImage,
@@ -163,5 +165,16 @@ test.describe("filename hardening", () => {
     expect(safeStem("report v1.2")).toBe("report v1.2");
     expect(safeStem("IMG.final.PNG")).toBe("IMG.final");
     expect(outputFilename("scan v1.2", "image/webp", "webp")).toBe("scan v1.2.webp");
+  });
+
+  // A large AVIF usually beats the WebP written in its place, which the page cannot then claim.
+  test("over the AVIF limit, a kept original is not described as WebP output", () => {
+    const item = { status: "done", engineUsed: "original-retained", outputSize: 1000, avifOverLimit: true } as ImageItem;
+    expect(explainResult(item)).toBe(
+      "AVIF is limited to 40 MP in this build, and WebP was no smaller, so these are your original bytes.",
+    );
+    expect(explainResult({ ...item, engineUsed: "webp-fallback" })).toBe(
+      "AVIF is limited to 40 MP in this build, so WebP was written instead.",
+    );
   });
 });

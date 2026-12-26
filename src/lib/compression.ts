@@ -59,14 +59,17 @@ const FIXED_ENGINE_TYPE: Partial<Record<CompressionEngine, SupportedImageType>> 
   webp: "image/webp",
 };
 
-/** Engine picker entries, in display order. The page may render these directly. */
+/**
+ * Engine picker entries, in display order. The page may render these directly. The values are
+ * stable ids; the labels name the Rust encoder behind each one (see codecs.ts).
+ */
 export const ENGINE_CHOICES: ReadonlyArray<{ value: CompressionEngine; label: string }> = [
   { value: "autopilot", label: "Auto-pilot" },
   { value: "rust", label: RUST_ENGINE_LABEL },
-  { value: "mozjpeg", label: "MozJPEG" },
-  { value: "oxipng", label: "OxiPNG" },
-  { value: "webp", label: "libwebp" },
-  { value: "avif", label: "libavif" },
+  { value: "mozjpeg", label: "MozJPEG (Rust port)" },
+  { value: "oxipng", label: "Lossless PNG (Rust)" },
+  { value: "webp", label: "libwebp (Rust port)" },
+  { value: "avif", label: "ravif AVIF (Rust)" },
   { value: "browser", label: "Browser native" },
 ];
 
@@ -76,21 +79,22 @@ export function fixedEngineType(engine: CompressionEngine): SupportedImageType |
 }
 
 const ENGINE_LABELS: Record<string, string> = {
-  avif: "libavif",
+  avif: "ravif (Rust)",
+  "avif-fallback": "ravif fallback (Rust)",
   "browser-avif-fallback": "browser AVIF fallback",
   browser: "browser native",
   "browser-jpeg-fallback": "browser JPEG fallback",
   "browser-png-fallback": "browser PNG fallback",
   "browser-webp-fallback": "browser WebP fallback",
-  mozjpeg: "MozJPEG",
+  mozjpeg: "MozJPEG (Rust port)",
   "original-retained": "original kept",
-  oxipng: "OxiPNG",
-  "oxipng-fallback": "OxiPNG fallback",
+  oxipng: "Rust lossless PNG",
+  "oxipng-fallback": "Rust lossless PNG fallback",
   rust: RUST_ENGINE_LABEL,
   "rust-lossless": `${RUST_ENGINE_LABEL} (lossless)`,
-  webp: "libwebp",
-  "webp-fallback": "libwebp fallback",
-  "avif-fallback": "libavif fallback",
+  webp: "libwebp (Rust port)",
+  "webp-fallback": "libwebp fallback (Rust port)",
+  "webp-lossless": "libwebp lossless (Rust port)",
 };
 
 export function normaliseImageType(type: string, filename = ""): SupportedImageType | null {

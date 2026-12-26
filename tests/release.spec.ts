@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 test.describe("release provenance", () => {
@@ -39,4 +41,34 @@ test.describe("release provenance", () => {
       "github.com/wilfgrainger/zerobytemode/actions",
     );
   });
+});
+
+test("the published notices carry the licence of everything the site ships", async ({ request }) => {
+  const root = join(__dirname, "..");
+  const read = (path: string) => readFileSync(join(root, path), "utf8");
+  const words = (text: string) => text.replace(/\s+/g, " ").trim();
+  const response = await request.get("/licenses.txt");
+  expect(response.ok()).toBeTruthy();
+  const notices = words(await response.text());
+
+  // Fonts and vendored components: each licence file, whole.
+  const fonts = readdirSync(join(root, "src/app/fonts")).filter((name) => name.endsWith("-LICENSE.txt"));
+  expect(fonts).toHaveLength(2);
+  for (const path of [...fonts.map((name) => `src/app/fonts/${name}`), "src/components/liquid-glass/LICENSE"]) {
+    expect(notices, path).toContain(words(read(path)));
+  }
+
+  // npm: every production dependency at its installed version, and what those bring into the bundle.
+  const { dependencies } = JSON.parse(read("package.json"));
+  const bundled = ["scheduler", "pako", "lie", "immediate", "setimmediate", "@swc/helpers", "tailwindcss"];
+  for (const name of [...Object.keys(dependencies), ...bundled]) {
+    const { version } = JSON.parse(read(`node_modules/${name}/package.json`));
+    expect(notices, name).toContain(`${name} ${version} [`);
+  }
+  expect(notices).toContain("Copyright (c) Meta Platforms, Inc. and affiliates.");
+  expect(notices).toContain("Vercel, Inc.");
+  expect(notices).toContain("Jean-loup Gailly and Mark Adler");
+  // Next.js copies these polyfills into the site without installing them as packages.
+  expect(notices).toContain("Denis Pushkarev");
+  expect(notices).toContain("GitHub, Inc.");
 });

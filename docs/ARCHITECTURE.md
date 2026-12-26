@@ -21,29 +21,29 @@ flowchart LR
     User --> FileAPI --> UI --> Worker --> Codec --> Blob --> Download
 ```
 
-All image bytes remain inside the browser process. The page passes `File` objects to `src/app/compressor.worker.ts`. The browser Web Worker selects or runs one of:
+All image bytes remain inside the browser process. The page passes `File` objects to `src/app/compressor.worker.ts`, which decodes them with the browser (createImageBitmap and OffscreenCanvas) and encodes the RGBA pixels with one of the Rust codecs below. The browser's native canvas encoder is used only if a Rust codec fails, and the result says so (`engineUsed`).
 
-- the ZeroByte Rust engine (`engine/`, see below) for PNG;
-- MozJPEG through `@jsquash/jpeg`;
-- OxiPNG through `@jsquash/oxipng`;
-- libwebp through `@jsquash/webp`;
-- libavif through `@jsquash/avif`;
-- the browser's native canvas encoder as a fallback.
+## Rust codecs
 
-## ZeroByte Rust engine
+`engine/` is a first-party crate (MIT) with one Cargo feature per output format. `npm run build:engine` builds each feature as its own module (`wasm32-unknown-unknown` with `simd128`, wasm-bindgen `web` target, binaryen `wasm-opt -O3`) into `src/engine-wasm/`; webpack emits each `.wasm` as a hashed same-origin asset, so it loads under the existing `connect-src 'self'` and `'wasm-unsafe-eval'` CSP. The worker imports a module only when a job needs it. The generated files are not committed: both CI jobs install the pinned toolchain (`engine/rust-toolchain.toml`) and the checksum-verified wasm-bindgen release, and build from source.
 
-`engine/` is a first-party Rust crate compiled to WebAssembly (`wasm32-unknown-unknown`, wasm-bindgen `web` target, then binaryen `wasm-opt -O3`). `npm run build:engine` writes the generated module to `src/engine-wasm/`; webpack emits its `.wasm` as a hashed same-origin asset under `/_next/static/media/`, so it loads under the existing `connect-src 'self'` and `'wasm-unsafe-eval'` CSP. The generated files are not committed: both CI jobs install the pinned toolchain (`engine/rust-toolchain.toml`) and the checksum-verified wasm-bindgen release, run `cargo test`, and build the engine from source.
+| Output | `engineUsed` | Encoder | Settings |
+| --- | --- | --- | --- |
+| JPEG | `mozjpeg` | mozjpeg-rs (BSD-3-Clause) | progressive, trellis quantisation; transparency flattened onto white; sides to 65,535 |
+| WebP | `webp`, `webp-lossless` | libwebp-rs (BSD-3-Clause), a port of libwebp | lossy at the chosen quality, lossless at 100; sides to 16,383 |
+| AVIF | `avif` | ravif and rav1e (BSD) | speed 9, 10-bit, one thread; the app's quality is mapped to ravif's scale (`engine/src/avif.rs`); to 40 MP |
+| Palette PNG | `rust` | zbm-engine quantiser and PNG writer, zlib-rs | at most 256 colours (16 at quality 1); quality 95 and above is lossless; to 40 MP |
+| Lossless PNG | `oxipng` | zbm-engine PNG writer, zlib-rs | colour-type reduction, filter search, zlib level 9 |
 
-The browser still decodes images (createImageBitmap and OffscreenCanvas). The worker passes RGBA bytes, width, height and quality to the engine, which returns a complete PNG:
+The ids `mozjpeg` and `oxipng` are unchanged from the C codecs they replaced, so stored choices and tests keep working; labels name the Rust implementation, and `src/lib/codecs.ts` lists crate, version and licence for the page.
 
-- `compressPng`: palette quantisation to at most 256 colours (16 at the lowest quality) with the exoquant quantiser and k-means refinement, Floyd–Steinberg dithering on fully opaque images, one exact transparent entry for fully transparent pixels, opaque pixels kept opaque, then the smallest bit depth, a filter-strategy search and maximum-effort zlib (miniz_oxide). Images with 256 colours or fewer are stored exactly. Quality 95 and above is lossless.
-- `optimisePngLossless`: colour-type reduction (greyscale, dropped alpha, exact palette) with the same filter search.
+Palette PNG (`compressPng`): colours are clustered in OKLab with alpha, split by variance and refined with k-means with extra weight on badly matched colours; Floyd–Steinberg dithering runs on fully opaque images only; fully transparent pixels share one exact entry and opaque pixels stay opaque. Images with 256 colours or fewer are stored exactly.
 
-It runs on one thread, uses no SharedArrayBuffer (GitHub Pages cannot send COOP/COEP headers), contains no C code and has no network, filesystem or browser-API bindings; `npm run repo:check` enforces this and the dependency allowlist.
+Constraints: one thread and no SharedArrayBuffer (GitHub Pages cannot send COOP/COEP headers), no C code, no network, filesystem or browser-API bindings; rayon is linked through rav1e but runs on the calling thread. The modules need WebAssembly SIMD (Chrome 91, Firefox 89, Safari 16.4); older browsers fall back to their native encoders. After a trap, or an image above 12 MP, the module instance is replaced so its memory is released. Images above 100 MP are rejected before decoding. `npm run repo:check` enforces the dependency allowlist, a permissive licence for every linked crate, no C bindings, and that `public/licenses.txt` (generated by `npm run licences`) covers exactly what is built.
 
-Auto-pilot with PNG output runs the Rust engine and lossless OxiPNG on the same decoded pixels and keeps the Rust PNG only if it is exact and smaller, or at most 85% of the OxiPNG size with a PSNR of at least `20 + 10 × quality` dB (`src/lib/rust-engine.ts`). At quality 95 and above it does not quantise. The worker reports which engine produced the result and what it was compared with.
+Auto-pilot with PNG output runs the palette and lossless encoders on the same decoded pixels and keeps the palette PNG only if it is exact and smaller, or at most 85% of the lossless size with a PSNR of at least `20 + 10 × quality` dB (`src/lib/rust-engine.ts`). A same-format result that is not smaller than the original is discarded and the original is kept.
 
-Licences: the engine is MIT. Its runtime dependencies are exoquant (MIT), miniz_oxide (MIT/Zlib/Apache-2.0), crc32fast and wasm-bindgen (MIT/Apache-2.0). libimagequant (`imagequant`) was not used: it is GPL-3.0-or-later (or commercial), so shipping it would place the distributed application under the GPL, which this MIT repository does not do. quantette (MIT/Apache-2.0) was not used because it does not handle alpha. oxipng was not used inside the engine because it requires libdeflate, which is C. AVIF stays on libavif: in Node, rav1e via ravif (1.3 MB WASM) took 8.1 s for a 1920×1080 image at speed 6 against 2.4 s for the bundled libavif.
+Measurements against the replaced C codecs are in `docs/BENCHMARKS.md` (`npm run bench`). Not used: `zenjpeg`, `zenwebp`, `zenavif`, `zenquant` and `jpegli-rs` (AGPL), `imagequant` (GPL) and `dssim-core` (AGPL), because shipping them would change the licence of the distributed application; `jpeg-encoder` (15–20% larger files at equal quality) and `webp-rust` (34–47% larger, and some files did not decode) on measurement. The `@jsquash/*` packages remain as development dependencies, only as benchmark baselines.
 
 ## Output
 
@@ -57,7 +57,25 @@ GitHub Pages receives ordinary requests for the static HTML, JavaScript, CSS, im
 
 ## Interface
 
-The page uses Liquid Glass UI components (vendored unmodified in `src/components/liquid-glass/`) with UI SDK for their keyboard and ARIA behaviour. One shared WebGL2 context draws every glass surface from a local snapshot of the page's own DOM; it makes no network request. Without WebGL2, or with reduced motion, the controls keep a plain CSS look. The glass is limited to the keycaps (Choose images, Compress batch, Download ZIP), the quality preset selector and the batch transport bar, which floats over the queue thumbnails; queue rows are plain CSS. Readout digits use the bundled DSEG fonts (`src/app/fonts/`).
+The page is a photographer's light table: a picker over a pixel-block picture drawn in code, settings on a plain surface, and each queued image as a frame on a film strip with its bytes printed as edge code. Once the queue has files the picker is one "Add more images" row, and below 1024px the settings fold behind a "Settings" button. `src/app/page.tsx` only composes; the parts live in `src/components/`:
+
+| Path | Holds |
+| --- | --- |
+| `compressor/use-compressor.ts` | Queue, worker, cancel/restart, downloads, ZIP, object URL cleanup |
+| `compressor/intake.ts`, `compressor/format.ts` | Rejection messages (by name and content) and the wording of sizes and choices |
+| `drop-zone.tsx`, `settings-panel.tsx`, `film-strip.tsx`, `frame.tsx`, `action-dock.tsx` | The tool |
+| `preview-dialog.tsx` | Native `<dialog>` with the before/after split and its keyboard-operable handle |
+| `why-rust.tsx`, `privacy-note.tsx`, `release-status.tsx` | Codec list and benchmark figures (read from `src/lib/codecs.ts` and `src/lib/benchmark.ts`), privacy facts, release provenance and the licences link |
+
+A queued or encoding thumbnail is drawn as 8x blocks and resolves to the real output when that file finishes (`developing-thumb.tsx`); with reduced motion it swaps directly.
+
+The red ring marks the engine that produced each file (for Auto-pilot, the one it chose); a kept original has none. `data-winner` is narrower: Auto-pilot compared two PNG encoders and the one kept is smaller than the input. The line under the ring gives both sizes, from `engineDetail.winner` and `engineDetail.loser`.
+
+"Why Rust" opens with three like-for-like claims on film (compressed AVIF module download, JPEG file size at equal score, lossy WebP encode time), then every format with the downside under its row. A time is never headlined or ringed when the two encoders were not set to do the same work: JPEG (fixed scan script against a search) and lossless PNG (a lower compression level, and on images over 2 MB a filter strategy picked from a sample) carry `unequalWork` in `benchmark.ts`, printed wherever their times are, and AVIF's different speed settings are stated the same way. Multiples are rounded so they never flatter Rust, and every figure is read from `benchmark.ts`. Below 640px the full results stack each row instead of scrolling.
+
+Glass controls come from Liquid Glass UI (vendored unmodified in `src/components/liquid-glass/`), with UI SDK for keyboard and ARIA behaviour. They are limited to Choose images / Add more images, the quality preset (a radio group), Compress, the "Batch actions" toolbar and the compare handle. One shared WebGL2 context draws them from a local snapshot of the page's own DOM and makes no network request. The dock is two bodies of ink glass with no plate under them, sticky within the film's column, so it rests under the last frame. `Clear` stays pinned at its right end: when the Compress button left the bar, `Clear` used to slide from under a click. Glass is not told when something beneath it changes, so `repaint-glass.ts` sends the kit's `glass-measure` event after the queue or the split moves. Without WebGL2 the controls keep a solid CSS look; with reduced motion their movement stops.
+
+Fonts are Schibsted Grotesk (text) and Doto (byte figures), self-hosted from `src/app/fonts/`.
 
 ## Browser security controls
 

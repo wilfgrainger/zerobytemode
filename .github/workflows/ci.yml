@@ -26,7 +26,9 @@ jobs:
   validate:
     name: Validate browser application
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # The browser suite alone takes 7-8 minutes on 4 cores with 2 workers, before the cold Rust
+    # build, three browser installs, the Firefox and WebKit runs and any retries.
+    timeout-minutes: 35
 
     steps:
       - name: Checkout exact commit
@@ -120,10 +122,14 @@ jobs:
           grep -q "\"runNumber\":\"${GITHUB_RUN_NUMBER}\"" out/release.json
           grep -q '"imageUploads":false' out/release.json
           ! grep -Eqi "checkout|billing|magic link|stripe" out/index.html
-          compgen -G "out/_next/static/media/zbm_engine_bg.*.wasm" > /dev/null
+          for codec in png jpeg webp avif; do
+            compgen -G "out/_next/static/media/zbm_${codec}_bg.*.wasm" > /dev/null
+          done
+          test -f out/licenses.txt
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      # Firefox and WebKit run the @core journeys; playwright.config.ts adds them when CI is set.
+      - name: Install Chromium, Firefox and WebKit
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Run browser and codec tests against static output
         run: npm run test:browser
@@ -223,7 +229,10 @@ jobs:
           grep -q "\"runNumber\":\"${GITHUB_RUN_NUMBER}\"" out/release.json
           grep -q '"imageUploads":false' out/release.json
           ! grep -Eqi "checkout|billing|magic link|stripe" out/index.html
-          compgen -G "out/_next/static/media/zbm_engine_bg.*.wasm" > /dev/null
+          for codec in png jpeg webp avif; do
+            compgen -G "out/_next/static/media/zbm_${codec}_bg.*.wasm" > /dev/null
+          done
+          test -f out/licenses.txt
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v4

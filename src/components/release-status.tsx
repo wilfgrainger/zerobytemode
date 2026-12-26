@@ -22,69 +22,64 @@ export function ReleaseStatus() {
       : "Development build";
 
   const link =
-    "inline-flex min-h-11 items-center font-mono text-[13px] font-bold underline decoration-ink/30 underline-offset-4 hover:decoration-ink";
+    "inline-flex min-h-11 items-center text-[14px] font-semibold text-register underline underline-offset-4";
+  const value = "flex min-h-11 items-center text-[14px] font-semibold";
 
   return (
-    <section
-      aria-labelledby="release-status-title"
-      className="mx-auto max-w-[76rem] px-3 pb-8 sm:px-6 lg:px-8"
-    >
-      <div className="rounded-[6px] border border-ink/70 bg-panel p-4 shadow-[inset_0_1px_0_#fff] sm:p-5">
-        <div className="flex flex-col gap-3 border-b border-hairline pb-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <p className="silk text-muted">Release provenance</p>
-            <h2 id="release-status-title" className="font-mono text-sm font-bold">
-              Deployed release v{releaseInfo.version}
-            </h2>
-            <span className="silk inline-flex items-center gap-2 text-ink">
-              <span className="h-2 w-2 rounded-full bg-[#2fbf71]" aria-hidden="true" />
-              {statusLabel}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-x-5">
-            <a href={releaseInfo.releasesUrl} target="_blank" rel="noreferrer" className={link}>
-              GitHub releases
-            </a>
-            <a href={releaseInfo.manifestUrl} className={link}>
-              Release manifest
-            </a>
-          </div>
+    <section aria-labelledby="release-status-title">
+      <p className="text-[14px] leading-5 text-muted">Release provenance</p>
+      <h2 id="release-status-title" className="mt-1 text-[24px] font-semibold leading-8 tracking-[-0.015em]">
+        Deployed release v{releaseInfo.version}
+      </h2>
+      <p className="mt-2 flex items-center gap-2 text-[16px] leading-6">
+        <span className="h-2.5 w-2.5 rounded-full bg-register" aria-hidden="true" />
+        {statusLabel}
+      </p>
+
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-ink/15 pt-3 text-[14px]">
+        <div>
+          <dt className="text-muted">Version</dt>
+          <dd className={value}>v{releaseInfo.version}</dd>
         </div>
+        <div>
+          <dt className="text-muted">Commit</dt>
+          <dd>
+            <a href={releaseInfo.commitUrl} target="_blank" rel="noreferrer" className={link}>
+              {releaseInfo.shortCommit}
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted">GitHub workflow</dt>
+          <dd>
+            <a href={releaseInfo.workflowUrl} target="_blank" rel="noreferrer" className={link}>
+              Run #{releaseInfo.runNumber}
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted">Built</dt>
+          <dd className={value}>{formatBuiltAt(releaseInfo.builtAt)}</dd>
+        </div>
+      </dl>
 
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-          <div>
-            <dt className="silk text-muted">Version</dt>
-            <dd className="flex min-h-11 items-center font-mono text-[13px] font-bold">v{releaseInfo.version}</dd>
-          </div>
-          <div>
-            <dt className="silk text-muted">Commit</dt>
-            <dd>
-              <a href={releaseInfo.commitUrl} target="_blank" rel="noreferrer" className={link}>
-                {releaseInfo.shortCommit}
-              </a>
-            </dd>
-          </div>
-          <div>
-            <dt className="silk text-muted">GitHub workflow</dt>
-            <dd>
-              <a href={releaseInfo.workflowUrl} target="_blank" rel="noreferrer" className={link}>
-                Run #{releaseInfo.runNumber}
-              </a>
-            </dd>
-          </div>
-          <div>
-            <dt className="silk text-muted">Built</dt>
-            <dd className="flex min-h-11 items-center font-mono text-[13px] font-bold">{formatBuiltAt(releaseInfo.builtAt)}</dd>
-          </div>
-        </dl>
-
-        <p className="mt-2 flex flex-wrap items-center gap-x-4 border-t border-hairline pt-2 text-[13px] text-muted">
-          <span>Embedded at build time. No runtime GitHub request, no tracking.</span>
-          <a href={releaseInfo.issuesUrl} target="_blank" rel="noreferrer" className={`${link} text-ink`}>
-            Report an issue
-          </a>
-        </p>
+      <div className="mt-2 flex flex-wrap gap-x-5 border-t border-ink/15 pt-1">
+        <a href={releaseInfo.releasesUrl} target="_blank" rel="noreferrer" className={link}>
+          GitHub releases
+        </a>
+        <a href={releaseInfo.manifestUrl} className={link}>
+          Release manifest
+        </a>
+        <a href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/licenses.txt`} className={link}>
+          Third-party licences
+        </a>
+        <a href={releaseInfo.issuesUrl} target="_blank" rel="noreferrer" className={link}>
+          Report an issue
+        </a>
       </div>
+      <p className="mt-1 text-[13px] leading-[18px] text-muted">
+        Embedded at build time. No runtime GitHub request, no tracking.
+      </p>
     </section>
   );
 }

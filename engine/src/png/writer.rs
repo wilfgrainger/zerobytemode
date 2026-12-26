@@ -1,6 +1,7 @@
-//! Minimal PNG writer: colour-type reduction, scanline filter search and zlib compression.
+//! Minimal PNG writer: colour-type reduction, scanline filter search and zlib compression
+//! (zlib-rs, a Rust port of zlib-ng).
 
-use miniz_oxide::deflate::compress_to_vec_zlib;
+use zlib_rs::{compress_bound, compress_slice, crc32, DeflateConfig, ReturnCode};
 
 /// PNG colour types (PNG spec, table 11.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,11 +134,16 @@ impl RawImage {
 
 /// Scanline filter strategies tried by [`encode_best`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FilterStrategy {
+enum FilterStrategy {
     /// One PNG filter type for every row.
     Fixed(u8),
     /// Per row, the filter whose output has the smallest sum of absolute signed bytes.
     MinSum,
+    /// Per row, the filter whose output has the lowest byte entropy.
+    Entropy,
+    /// Per row, the filter whose output has the fewest distinct byte pairs (a cheap guess at
+    /// how well deflate will find repeats).
+    Bigrams,
 }
 
 fn paeth(a: u8, b: u8, c: u8) -> u8 {
@@ -171,78 +177,139 @@ fn filter_row(kind: u8, row: &[u8], prev: &[u8], bpp: usize, out: &mut Vec<u8>) 
     }
 }
 
-/// Filter every row (each row gets a leading filter-type byte).
-pub fn filter(image: &RawImage, strategy: FilterStrategy) -> Vec<u8> {
+/// Scores one filtered row; lower is better.
+struct RowCost {
+    /// Which byte pairs the current candidate has used (one bit per pair).
+    seen: Vec<u64>,
+}
+
+impl RowCost {
+    fn new() -> RowCost {
+        RowCost {
+            seen: vec![0; 1024],
+        }
+    }
+
+    fn of(&mut self, strategy: FilterStrategy, filtered: &[u8]) -> f64 {
+        match strategy {
+            FilterStrategy::Entropy => {
+                let mut histogram = [0u32; 256];
+                for &v in filtered {
+                    histogram[v as usize] += 1;
+                }
+                let total = (filtered.len() as f64).log2();
+                histogram
+                    .iter()
+                    .filter(|&&n| n > 0)
+                    .map(|&n| f64::from(n) * (total - f64::from(n).log2()))
+                    .sum()
+            }
+            FilterStrategy::Bigrams => {
+                let key = |w: &[u8]| usize::from(w[0]) << 8 | usize::from(w[1]);
+                let mut distinct = 0u32;
+                for w in filtered.windows(2) {
+                    let (word, bit) = (key(w) / 64, 1u64 << (key(w) % 64));
+                    distinct += u32::from(self.seen[word] & bit == 0);
+                    self.seen[word] |= bit;
+                }
+                for w in filtered.windows(2) {
+                    self.seen[key(w) / 64] = 0;
+                }
+                f64::from(distinct)
+            }
+            _ => filtered[1..]
+                .iter()
+                .map(|&v| f64::from((v as i8).unsigned_abs()))
+                .sum(),
+        }
+    }
+}
+
+/// Filter the given rows (each output row gets a leading filter-type byte).
+fn filter(
+    image: &RawImage,
+    strategy: FilterStrategy,
+    rows: impl Iterator<Item = usize>,
+) -> Vec<u8> {
     let bpp = image.filter_bpp();
     let zero = vec![0u8; image.stride];
-    let mut out = Vec::with_capacity((image.stride + 1) * image.height as usize);
+    let mut out = Vec::new();
     let mut scratch = Vec::with_capacity(image.stride + 1);
-    for y in 0..image.height as usize {
+    let mut best = Vec::with_capacity(image.stride + 1);
+    let mut cost = RowCost::new();
+    for y in rows {
         let row = &image.rows[y * image.stride..(y + 1) * image.stride];
         let prev = if y == 0 {
             &zero[..]
         } else {
             &image.rows[(y - 1) * image.stride..y * image.stride]
         };
-        match strategy {
-            FilterStrategy::Fixed(kind) => filter_row(kind, row, prev, bpp, &mut out),
-            FilterStrategy::MinSum => {
-                let mut best: Option<(u64, u8)> = None;
-                for kind in 0..5u8 {
-                    scratch.clear();
-                    filter_row(kind, row, prev, bpp, &mut scratch);
-                    let cost: u64 = scratch[1..]
-                        .iter()
-                        .map(|&v| u64::from((v as i8).unsigned_abs()))
-                        .sum();
-                    if best.is_none_or(|(c, _)| cost < c) {
-                        best = Some((cost, kind));
-                    }
-                }
-                let kind = best.map_or(0, |(_, k)| k);
-                filter_row(kind, row, prev, bpp, &mut out);
+        if let FilterStrategy::Fixed(kind) = strategy {
+            filter_row(kind, row, prev, bpp, &mut out);
+            continue;
+        }
+        let mut lowest = f64::INFINITY;
+        for kind in 0..5u8 {
+            scratch.clear();
+            filter_row(kind, row, prev, bpp, &mut scratch);
+            let score = cost.of(strategy, &scratch);
+            if score < lowest {
+                lowest = score;
+                std::mem::swap(&mut best, &mut scratch);
             }
         }
+        out.extend_from_slice(&best);
     }
     out
 }
 
-/// Above this much filtered data, only two filter strategies are tried.
-const FULL_SEARCH_LIMIT: usize = 4 * 1024 * 1024;
+/// zlib stream of `data`. `level` is 0–9.
+fn deflate(data: &[u8], level: i32) -> Vec<u8> {
+    let mut out = vec![0u8; compress_bound(data.len())];
+    let (written, code) = compress_slice(&mut out, data, DeflateConfig::new(level));
+    // The buffer is compress_bound() long, so zlib cannot run out of space.
+    assert_eq!(code, ReturnCode::Ok, "deflate failed");
+    let len = written.len();
+    out.truncate(len);
+    out
+}
 
-/// Try several filter strategies, compress the best one at maximum effort, write the PNG.
+/// Above this much filtered data, strategies are compared on a sample of the rows.
+const FULL_SEARCH_LIMIT: usize = 2 * 1024 * 1024;
+
+/// Rows per sampled band, and roughly how much filtered data a sample holds.
+const BAND_ROWS: usize = 8;
+const SAMPLE_BYTES: usize = 512 * 1024;
+
+/// Try several filter strategies, keep the smallest, write the PNG.
 pub fn encode_best(image: &RawImage) -> Vec<u8> {
-    let filtered_len = (image.stride + 1) * image.height as usize;
-    let strategies: Vec<FilterStrategy> = if image.colour_type == ColourType::Indexed {
-        // Palette indices are not numerically smooth; prediction filters rarely help.
-        vec![FilterStrategy::Fixed(0), FilterStrategy::MinSum]
-    } else if filtered_len <= FULL_SEARCH_LIMIT {
-        vec![
-            FilterStrategy::Fixed(0),
-            FilterStrategy::Fixed(1),
-            FilterStrategy::Fixed(2),
-            FilterStrategy::Fixed(4),
-            FilterStrategy::MinSum,
-        ]
+    use FilterStrategy::{Bigrams, Entropy, Fixed, MinSum};
+    let height = image.height as usize;
+    let filtered_len = (image.stride + 1) * height;
+    let strategies: &[FilterStrategy] = if image.colour_type == ColourType::Indexed {
+        // Palette indices are not numerically smooth; subtractive filters rarely help.
+        &[Fixed(0), Entropy, Bigrams]
     } else {
-        vec![FilterStrategy::Fixed(4), FilterStrategy::MinSum]
-    };
-    let trial_level = if filtered_len <= FULL_SEARCH_LIMIT {
-        6
-    } else {
-        3
+        &[Fixed(0), Fixed(1), Fixed(2), Fixed(4), MinSum, Entropy, Bigrams]
     };
 
-    let mut best: Option<(usize, Vec<u8>)> = None;
-    for strategy in strategies {
-        let data = filter(image, strategy);
-        let size = compress_to_vec_zlib(&data, trial_level).len();
-        if best.as_ref().is_none_or(|(s, _)| size < *s) {
-            best = Some((size, data));
-        }
-    }
-    let (_, data) = best.unwrap_or_else(|| (0, filter(image, FilterStrategy::Fixed(0))));
-    let idat = compress_to_vec_zlib(&data, 10);
+    let idat = if filtered_len <= FULL_SEARCH_LIMIT {
+        strategies
+            .iter()
+            .map(|&s| deflate(&filter(image, s, 0..height), 9))
+            .min_by_key(Vec::len)
+            .unwrap_or_default()
+    } else {
+        let bands = (SAMPLE_BYTES / ((image.stride + 1) * BAND_ROWS)).max(1);
+        let step = (height / bands).max(BAND_ROWS);
+        let sample = || (0..height).filter(move |y| y % step < BAND_ROWS);
+        let best = strategies
+            .iter()
+            .copied()
+            .min_by_key(|&s| deflate(&filter(image, s, sample()), 6).len())
+            .unwrap_or(MinSum);
+        deflate(&filter(image, best, 0..height), 9)
+    };
     write_png(image, &idat)
 }
 
@@ -251,12 +318,12 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     let start = out.len();
     out.extend_from_slice(kind);
     out.extend_from_slice(data);
-    let crc = crc32fast::hash(&out[start..]);
+    let crc = crc32::crc32(0, &out[start..]);
     out.extend_from_slice(&crc.to_be_bytes());
 }
 
 /// Assemble signature, IHDR, PLTE/tRNS (indexed only), IDAT and IEND.
-pub fn write_png(image: &RawImage, idat: &[u8]) -> Vec<u8> {
+fn write_png(image: &RawImage, idat: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(idat.len() + 1024);
     out.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
     let mut ihdr = Vec::with_capacity(13);
